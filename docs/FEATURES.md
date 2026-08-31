@@ -4,8 +4,8 @@ Capability inventory. Status: 🔬 research · 📋 planned · 🚧 building · 
 
 | Feature | Status | Notes |
 |---------|--------|-------|
-| Steam P2P session (invite/join a friend) | 🔬 research | transport spike pending |
-| Ghost players (see friend as live puppet) | 🔬 research | puppet spike pending |
+| Steam P2P session (invite/join a friend) | 🔬 research | **lobby creation proven** (spike 0a ✅); P2P echo (0f) pending |
+| Ghost players (see friend as live puppet) | 🔬 research | **puppet proven offline** (spike 0b ✅ — look, gait, save-safe) |
 | Appearance sync (ghost looks like the friend) | 🔬 research | customization-blob capture |
 | Form mirroring (bat/cat forms on ghosts) | 📋 planned | after appearance sync |
 | Chat bubbles / emotes | 📋 planned | Phase 2 |

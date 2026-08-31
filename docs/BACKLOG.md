@@ -16,8 +16,14 @@
 
 ## P0 — Phase 0 spikes (PLAN.md §4, in order)
 
-- [ ] 0a Lobby probe — does `CreateLobby`/rich presence work on app 2209900? (1 machine)
-- [ ] 0b Ghost puppet offline — `MinigameCharacterView` walks a circle, save untouched **(kill-criteria spike)**
+- [x] 0a Lobby probe — **PASSED 2026-08-30**: `CreateLobby(FriendsOnly)` → `k_EResultOK` on app
+      2209900; `SetRichPresence` → True. Lobby+overlay invite is the primary flow (invited-side
+      `GameLobbyJoinRequested_t` delivery still to verify in 0f with a second account)
+- [x] 0b Ghost puppet offline — **PASSED 2026-08-30 (kill criteria met)**: puppet wore the
+      player's outfit, walked with a real gait, camera/input untouched, EntityCustomizations
+      38→38 across three spawn cycles, zero errors. Known cosmetic: no collision (walks through
+      walls) — raw transform drive; real ghosts inherit legal positions from the friend's game,
+      residual clipping only vs differing placed furniture (ground-raycast polish deferred)
 - [ ] 0c Appearance clone + form mirror — arbitrary look from GUID blob; bat/cat swap
 - [ ] 0d State mirror — sit/fish/broom animator params exist and replay on the puppet
 - [ ] 0e LAN transport + `ITransport` seam — two local instances at 20Hz over loopback
