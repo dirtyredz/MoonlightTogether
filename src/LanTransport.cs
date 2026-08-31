@@ -52,6 +52,10 @@ namespace MoonlightTogether
             {
                 // Non-Windows or restricted socket: live with reset errors; Poll survives them.
             }
+            // World-snapshot bursts (dozens of 32KB chunks) overflow the ~64KB default buffers
+            // and drop chunks mid-transfer — size for the whole burst.
+            udp.Client.ReceiveBufferSize = 4 * 1024 * 1024;
+            udp.Client.SendBufferSize = 4 * 1024 * 1024;
         }
 
         public void Send(byte[] data, bool reliable)

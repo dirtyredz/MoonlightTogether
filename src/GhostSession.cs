@@ -88,16 +88,33 @@ namespace MoonlightTogether
 
         public void RequestWorld() => transport.Send(Protocol.EncodeWorldRequest(), reliable: true);
 
+        private readonly Queue<byte[]> outgoingChunks = new Queue<byte[]>();
+
         public void SendWorldBlob(byte[] blob)
         {
+            // Paced: blasting the whole burst in one frame overflows socket buffers and drops
+            // chunks mid-transfer (convicted: 30 chunks sent, reception stalled). Queued here,
+            // drained a few per frame from Update.
             ushort totalChunks = (ushort)((blob.Length + Protocol.WorldChunkSize - 1) / Protocol.WorldChunkSize);
             for (ushort i = 0; i < totalChunks; i++)
             {
                 int offset = i * Protocol.WorldChunkSize;
                 int length = Math.Min(Protocol.WorldChunkSize, blob.Length - offset);
-                transport.Send(Protocol.EncodeWorldChunk(blob.Length, totalChunks, i, blob, offset, length), reliable: true);
+                outgoingChunks.Enqueue(Protocol.EncodeWorldChunk(blob.Length, totalChunks, i, blob, offset, length));
             }
-            MoonlightTogetherPlugin.Log.LogInfo($"{tag} World snapshot sent: {blob.Length} bytes in {totalChunks} chunks.");
+            MoonlightTogetherPlugin.Log.LogInfo($"{tag} World snapshot queued: {blob.Length} bytes in {totalChunks} chunks.");
+        }
+
+        private void DrainOutgoingChunks()
+        {
+            for (int i = 0; i < 4 && outgoingChunks.Count > 0; i++)
+            {
+                transport.Send(outgoingChunks.Dequeue(), reliable: true);
+                if (outgoingChunks.Count == 0)
+                {
+                    MoonlightTogetherPlugin.Log.LogInfo($"{tag} World snapshot fully sent.");
+                }
+            }
         }
 
         /// <summary>Mod version for the handshake; the Debug cfg override lets one local
@@ -112,6 +129,8 @@ namespace MoonlightTogether
             transport.Poll();
 
             if (helloRefused) return; // incompatible peer: session is inert
+
+            DrainOutgoingChunks();
 
             // Broadcast for the session's whole life — receiving the peer's Hello says nothing
             // about whether they ever received OURS (sessions started seconds apart lose the
