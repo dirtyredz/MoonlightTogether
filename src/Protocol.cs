@@ -120,10 +120,13 @@ namespace MoonlightTogether
             return new[] { Magic0, Magic1, Version, (byte)MsgType.ActionEvent, (byte)action };
         }
 
-        /// <summary>Returns the message type, or null for anything malformed/foreign/wrong-version.</summary>
+        /// <summary>Returns the message type, or null for anything malformed/foreign/wrong-version.
+        /// Minimum is the 4-byte header — WorldRequest legitimately has no payload (a 5-byte
+        /// minimum here silently ate every visit request); per-type decoders enforce their own
+        /// payload lengths.</summary>
         public static MsgType? Classify(byte[] data)
         {
-            if (data == null || data.Length < 5) return null;
+            if (data == null || data.Length < 4) return null;
             if (data[0] != Magic0 || data[1] != Magic1 || data[2] != Version) return null;
             return (MsgType)data[3];
         }
