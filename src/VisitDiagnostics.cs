@@ -19,5 +19,18 @@ namespace MoonlightTogether
         [HarmonyPatch(typeof(GameUnloadState), "OnActivate")]
         private static void TraceUnloadStarted()
             => MoonlightTogetherPlugin.Log.LogInfo("[Visit] GameUnloadState activated - unload underway.");
+
+        // The quit buttons work via a CONFIRM POPUP: click -> ShowPopup -> GenericPopupScreen
+        // -> user confirms -> quit signal. "Quit does nothing" + screens-list showing
+        // GenericPopupScreen = the popup opens invisibly. Trace both links.
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(PauseScreen), "ShowPopup")]
+        private static void TracePopupRequested(string title)
+            => MoonlightTogetherPlugin.Log.LogInfo($"[Visit] Quit confirm popup requested ('{title}').");
+
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(GenericPopupScreen), "OnShow")]
+        private static void TracePopupShown()
+            => MoonlightTogetherPlugin.Log.LogInfo("[Visit] GenericPopupScreen shown.");
     }
 }
