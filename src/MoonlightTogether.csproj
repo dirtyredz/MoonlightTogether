@@ -35,6 +35,11 @@
       <HintPath>$(MoonlightPeaksManagedPath)\UnityEngine.PhysicsModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- UnityEngine.Animator, driven directly on ghosts (wrapper components disabled). -->
+    <Reference Include="UnityEngine.AnimationModule">
+      <HintPath>$(MoonlightPeaksManagedPath)\UnityEngine.AnimationModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <!-- TextMeshPro world-space ghost nameplates (TMP's base types live in UnityEngine.UI). -->
     <Reference Include="Unity.TextMeshPro">
       <HintPath>$(MoonlightPeaksManagedPath)\Unity.TextMeshPro.dll</HintPath>
