@@ -26,6 +26,7 @@ namespace MoonlightTogether
         private GhostSession subscribed;
         private SerializedGuid visitGuid;
         private float nextMenuPoll;
+        private float requestTimeoutAt;
         private bool cleanupDone;
 
         private void Update()
@@ -34,6 +35,13 @@ namespace MoonlightTogether
             ResubscribeIfSessionChanged();
 
             if (UnityEngine.Input.GetKeyDown(MoonlightTogetherPlugin.VisitKey.Value)) HandleVisitKey();
+
+            if (stage == Stage.AwaitingBlob && Time.time >= requestTimeoutAt)
+            {
+                stage = Stage.Idle;
+                MoonlightTogetherPlugin.Log.LogWarning(
+                    "[Visit] No world arrived within 15s - request reset. Check the OTHER instance's state (is a save loaded there?).");
+            }
 
             if (stage == Stage.WaitingForMenu && Time.time >= nextMenuPoll)
             {
@@ -66,6 +74,7 @@ namespace MoonlightTogether
                 return;
             }
             stage = Stage.AwaitingBlob;
+            requestTimeoutAt = Time.time + 15f;
             GhostSession.Active.RequestWorld();
             log.LogInfo("[Visit] Requested the peer's world...");
         }

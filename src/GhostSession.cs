@@ -257,6 +257,8 @@ namespace MoonlightTogether
             }
             else if (Protocol.Classify(data) == Protocol.MsgType.WorldRequest)
             {
+                MoonlightTogetherPlugin.Log.LogInfo(
+                    $"{tag} Peer requests our world (handshake OK: {helloOk}, handler attached: {OnWorldRequested != null}).");
                 if (helloOk) OnWorldRequested?.Invoke(); // never ship a world to an unverified peer
             }
             else if (Protocol.TryDecodeWorldChunk(data, out int totalBytes, out ushort totalChunks, out ushort index, out byte[] chunk))
