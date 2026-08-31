@@ -32,7 +32,11 @@
       gait (broom flight included), and the Harvest trigger fired on the twin via leaf-state
       transitions — the one-shot action mechanism works. Completing the sit/fish/broom bool
       allowlist (with `reads back` verification per param) is Phase-1 assembly work
-- [ ] 0e LAN transport + `ITransport` seam — two local instances at 20Hz over loopback
+- [x] 0e LAN transport + `ITransport` seam — **PASSED 2026-08-30 (screenshot-confirmed)**:
+      two instances on one PC (Steam launch + direct-exe launch with steam_appid.txt), port
+      auto-paired over loopback, live ghosts rendered in BOTH instances at 20Hz. Known spike
+      limitation on display: ghosts wear the local save's look — wiring 0c's appearance blob
+      into the session is Phase-1 assembly
 - [ ] 0f Steam P2P echo — real transport between two accounts/machines
 
 ## P1 — Phase 1 assembly (after spikes green)
