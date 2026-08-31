@@ -88,7 +88,11 @@ namespace MoonlightTogether
 
             if (helloRefused) return; // incompatible peer: session is inert
 
-            if (Time.time >= nextHelloSend && !helloOk)
+            // Broadcast for the session's whole life — receiving the peer's Hello says nothing
+            // about whether they ever received OURS (sessions started seconds apart lose the
+            // early Hellos to the unbound port; going quiet after our own helloOk left the late
+            // side refusing on the no-handshake grace: the one-ghost-only bug).
+            if (Time.time >= nextHelloSend)
             {
                 nextHelloSend = Time.time + 2f;
                 transport.Send(Protocol.EncodeHello(MyModVersion, Application.version), reliable: true);
