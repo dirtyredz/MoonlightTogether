@@ -84,6 +84,7 @@ namespace MoonlightTogether
             host.AddComponent<StateMirrorSpike>();
             host.AddComponent<LanGhostSpike>();
             host.AddComponent<SteamLobby>();
+            host.AddComponent<FriendPicker>();
             host.AddComponent<WorldVisit>();
 
             var harmony = new Harmony(PluginGuid);

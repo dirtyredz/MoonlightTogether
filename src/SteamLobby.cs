@@ -71,8 +71,8 @@ namespace MoonlightTogether
             }
             lobby = new CSteamID(result.m_ulSteamIDLobby);
             SteamMatchmaking.SetLobbyJoinable(lobby, true);
-            MoonlightTogetherPlugin.Log.LogInfo($"[SteamLobby] Lobby {lobby} created - opening the invite overlay. Invite a friend!");
-            SteamFriends.ActivateGameOverlayInviteDialog(lobby);
+            MoonlightTogetherPlugin.Log.LogInfo($"[SteamLobby] Lobby {lobby} created - pick a friend to invite.");
+            FriendPicker.Instance?.Show(lobby);
 
             // Overlay-free fallback: the overlay frequently fails to hook a BepInEx game, and
             // ActivateGameOverlayInviteDialog silently no-ops without it. A direct lobby invite
@@ -143,11 +143,13 @@ namespace MoonlightTogether
         private void StartSession(CSteamID peer)
         {
             sessionPeer = peer;
+            FriendPicker.Instance?.Hide();
             session = new GhostSession(new SteamTransport(peer), "[SteamGhost]");
         }
 
         private void Leave()
         {
+            FriendPicker.Instance?.Hide();
             session?.Dispose();
             session = null;
             sessionPeer = CSteamID.Nil;
