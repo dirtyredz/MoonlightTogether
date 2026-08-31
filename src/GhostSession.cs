@@ -44,12 +44,19 @@ namespace MoonlightTogether
         private float nextSend;
         private float nextAppearanceSend;
         private string lastSentState = "";
+        private SerializedGuid lastSentHeld;
+        private float nextHeldResend;
 
         private Protocol.Presence target;
         private Protocol.Appearance peerLook;
         private bool hasTarget;
         private bool hasPeerLook;
         private float lastPacketAt = -999f;
+
+        private SerializedGuid peerHeldGuid;
+        private SerializedGuid appliedHeldGuid;
+        private AddressableHandle heldHandle;
+        private ItemAsset appliedHeldItem;
 
         public GhostSession(ITransport transport, string tag)
         {
@@ -109,6 +116,15 @@ namespace MoonlightTogether
                 }
                 lastSentState = statePath;
             }
+
+            ItemAsset grabbed = GamePersistence.Instance.Player.GrabbedItemEntry.ItemAsset;
+            SerializedGuid held = grabbed != null ? grabbed.SerializedGuid : default;
+            if (held != lastSentHeld || Time.time >= nextHeldResend)
+            {
+                lastSentHeld = held;
+                nextHeldResend = Time.time + AppearanceInterval;
+                transport.Send(Protocol.EncodeHeldItem(held), reliable: true);
+            }
         }
 
         private void HandleMessage(byte[] data)
@@ -131,6 +147,10 @@ namespace MoonlightTogether
                     MoonlightTogetherPlugin.Log.LogInfo($"{tag} Peer look changed - rebuilding ghost.");
                     DespawnGhost(keepPeer: true); // respawns next frame with the new look
                 }
+            }
+            else if (Protocol.TryDecodeHeldItem(data, out SerializedGuid heldGuid))
+            {
+                peerHeldGuid = heldGuid;
             }
             else if (Protocol.TryDecodeAction(data, out Protocol.ActionId action)
                      && ghostReady && ghostAnim != null && action == Protocol.ActionId.Harvest)
@@ -191,6 +211,7 @@ namespace MoonlightTogether
 
             ApplyInterpolatedMotion();
             ApplyAnimation();
+            ApplyHeldItem();
         }
 
         private void SpawnGhost()
@@ -285,8 +306,48 @@ namespace MoonlightTogether
             ghostAnim.SetBool(lib.IsEating, (target.Flags & Protocol.StateFlags.Eating) != 0);
         }
 
+        private void ApplyHeldItem()
+        {
+            if (peerHeldGuid == appliedHeldGuid) return;
+            ClearHeldItem();
+            appliedHeldGuid = peerHeldGuid;
+            if (peerHeldGuid.IsEmpty) return;
+
+            ItemAsset item = Asset.Load<ItemAsset>(peerHeldGuid);
+            CommonBodyViewLocators locators = ghost.Animator.BodyViewAsset != null
+                ? ghost.Animator.BodyViewAsset.Locators : null;
+            if (item == null || locators == null || locators.ItemGrabLocator == null) return; // version drift / rig oddity: skip
+
+            appliedHeldItem = item;
+            Transform locator = locators.ItemGrabLocator;
+            MinigameCharacterView owner = ghost;
+            heldHandle = AddressableFactory.InstantiateItemViewTracked(item, locator, ItemEntryType.Normal,
+                useFallbackItemView: false, view =>
+                {
+                    if (ghost != owner || view == null) return; // ghost rebuilt while the visual loaded
+                    GhostHeldItem.Attach(view, locator);
+                    ghostAnim?.SetBool(item.HoldAnimationParameter, true);
+                });
+        }
+
+        private void ClearHeldItem()
+        {
+            if (heldHandle != null)
+            {
+                AddressableFactory.DestroyTracked(heldHandle);
+                heldHandle = null;
+            }
+            if (appliedHeldItem != null && ghostAnim != null)
+            {
+                ghostAnim.SetBool(appliedHeldItem.HoldAnimationParameter, false);
+            }
+            appliedHeldItem = null;
+        }
+
         private void DespawnGhost(bool keepPeer = false)
         {
+            ClearHeldItem();
+            appliedHeldGuid = default;
             if (ghost != null) UnityEngine.Object.Destroy(ghost.gameObject);
             ghost = null;
             ghostAnim = null;

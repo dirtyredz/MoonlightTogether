@@ -21,6 +21,7 @@ namespace MoonlightTogether
             Presence = 1,    // pos, yaw, speed, state flags, room identity — unreliable, ~20Hz
             ActionEvent = 2, // one-shot animation trigger (harvest, ...) — fired on transitions
             Appearance = 3,  // display name + body-view guid + customization item guids — periodic
+            HeldItem = 4,    // grabbed-item guid (empty = hands free) — on change + periodic
         }
 
         [Flags]
@@ -134,6 +135,24 @@ namespace MoonlightTogether
             float speed = r.ReadSingle();
             var flags = (StateFlags)r.ReadByte();
             p = new Presence(pos, yaw, speed, flags, ReadGuid(r), ReadGuid(r));
+            return true;
+        }
+
+        public static byte[] EncodeHeldItem(SerializedGuid itemGuid)
+        {
+            using var ms = new MemoryStream(20);
+            using var w = new BinaryWriter(ms);
+            WriteHeader(w, MsgType.HeldItem);
+            WriteGuid(w, itemGuid);
+            return ms.ToArray();
+        }
+
+        public static bool TryDecodeHeldItem(byte[] data, out SerializedGuid itemGuid)
+        {
+            itemGuid = default;
+            if (Classify(data) != MsgType.HeldItem || data.Length < 4 + 16) return false;
+            using var r = new BinaryReader(new MemoryStream(data, 4, data.Length - 4));
+            itemGuid = ReadGuid(r);
             return true;
         }
 

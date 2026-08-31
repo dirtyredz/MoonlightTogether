@@ -32,6 +32,16 @@ Both players: game running with the mod, full game (not demo), Steam friends.
 - [ ] Either side presses the key → clean leave; the other side's ghost despawns in ~3s
 - [ ] Record: NAT traversal (different networks) works without any port forwarding
 
+### Held-tool round (LAN, two instances — also doubles as the refactor smoke test)
+
+- [ ] LAN session (F10 both) still works after the GhostSession refactor: ghosts, looks,
+      nameplates, room gate, smooth movement
+- [ ] Grab a tool (watering can / rod / axe) in one instance → the other's ghost **holds the
+      same tool** in its hand within ~a second, in a sensible grip
+- [ ] Put the tool away → the ghost's hands empty out
+- [ ] Swap tools quickly a few times → visual follows, no orphaned floating tools, no errors
+- [ ] Your own held item is unaffected on both screens (no double-equip weirdness)
+
 ### Phase-1 integration round (appearance + rooms + nameplates)
 
 - [ ] **Ghost wears the PEER's look**: pink-hair instance should now see the white-haired
