@@ -56,7 +56,7 @@ namespace MoonlightTogether
                 autoVisitQueued = false;
                 MoonlightTogetherPlugin.Log.LogInfo("[Visit] Auto-visit: traveling to the host's world...");
                 stage = Stage.AwaitingBlob;
-                requestTimeoutAt = Time.time + 20f;
+                requestTimeoutAt = Time.time + 60f;
                 GhostSession.Active.RequestWorld();
             }
             if (autoVisitQueued && GhostSession.Active == null) autoVisitQueued = false; // session died first
@@ -82,7 +82,7 @@ namespace MoonlightTogether
             {
                 stage = Stage.Idle;
                 MoonlightTogetherPlugin.Log.LogWarning(
-                    "[Visit] No world arrived within 15s - request reset. Check the OTHER instance's state (is a save loaded there?).");
+                    "[Visit] No complete world within 60s - request reset. See the chunk-progress lines for where it stalled.");
             }
 
             if (stage == Stage.WaitingForMenu && Time.time >= nextMenuPoll)
@@ -122,7 +122,7 @@ namespace MoonlightTogether
                 return;
             }
             stage = Stage.AwaitingBlob;
-            requestTimeoutAt = Time.time + 15f;
+            requestTimeoutAt = Time.time + 60f; // relay bandwidth ramps; a ~1MB save can take a while
             GhostSession.Active.RequestWorld();
             log.LogInfo("[Visit] Requested the peer's world...");
         }

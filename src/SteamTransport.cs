@@ -41,15 +41,28 @@ namespace MoonlightTogether
             });
         }
 
-        public void Send(byte[] data, bool reliable)
+        private float nextSendFailLog;
+
+        public bool Send(byte[] data, bool reliable)
         {
             GCHandle pinned = GCHandle.Alloc(data, GCHandleType.Pinned);
             try
             {
-                SteamNetworkingMessages.SendMessageToUser(ref peer, pinned.AddrOfPinnedObject(), (uint)data.Length,
+                EResult result = SteamNetworkingMessages.SendMessageToUser(ref peer, pinned.AddrOfPinnedObject(), (uint)data.Length,
                     reliable ? Constants.k_nSteamNetworkingSend_Reliable
                              : Constants.k_nSteamNetworkingSend_UnreliableNoDelay,
                     Channel);
+                if (result == EResult.k_EResultOK) return true;
+
+                // Backpressure, not failure: a full send buffer (LimitExceeded) means "hold
+                // and retry" — dropping reliable chunks here is what stalled the first Steam
+                // world transfer at 25 chunks.
+                if (UnityEngine.Time.unscaledTime >= nextSendFailLog)
+                {
+                    nextSendFailLog = UnityEngine.Time.unscaledTime + 2f;
+                    MoonlightTogetherPlugin.Log.LogInfo($"[SteamTransport] Send deferred ({result}) - backpressure.");
+                }
+                return false;
             }
             finally
             {

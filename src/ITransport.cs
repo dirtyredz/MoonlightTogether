@@ -17,8 +17,10 @@ namespace MoonlightTogether
         event Action<byte[]> OnMessage;
 
         /// <summary>reliable: delivery-guaranteed control data (appearance, actions);
-        /// unreliable: the presence stream, where a lost packet is superseded anyway.</summary>
-        void Send(byte[] data, bool reliable);
+        /// unreliable: the presence stream, where a lost packet is superseded anyway.
+        /// Returns false when the transport could not accept the message right now (send
+        /// buffer full) — callers streaming bulk data must hold and retry, not drop.</summary>
+        bool Send(byte[] data, bool reliable);
 
         /// <summary>Drain pending receives; call once per frame.</summary>
         void Poll();

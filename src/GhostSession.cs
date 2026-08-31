@@ -121,9 +121,13 @@ namespace MoonlightTogether
 
         private void DrainOutgoingChunks()
         {
-            for (int i = 0; i < 4 && outgoingChunks.Count > 0; i++)
+            // Real backpressure: only advance the queue when the transport ACCEPTED the chunk —
+            // Steam's send buffer rejects bursts, and dropping rejected reliable chunks stalls
+            // the whole transfer on the receiving side.
+            for (int i = 0; i < 2 && outgoingChunks.Count > 0; i++)
             {
-                transport.Send(outgoingChunks.Dequeue(), reliable: true);
+                if (!transport.Send(outgoingChunks.Peek(), reliable: true)) return; // retry next frame
+                outgoingChunks.Dequeue();
                 if (outgoingChunks.Count == 0)
                 {
                     MoonlightTogetherPlugin.Log.LogInfo($"{tag} World snapshot fully sent.");
@@ -168,6 +172,13 @@ namespace MoonlightTogether
 
             // While not yet connected, surface the transport's counters so "no ghost" is
             // diagnosable from the log (packets flowing or not).
+            if (incomingChunks != null && Time.time >= nextChunkLog)
+            {
+                nextChunkLog = Time.time + 2f;
+                MoonlightTogetherPlugin.Log.LogInfo(
+                    $"{tag} World transfer: {incomingReceived}/{incomingChunks.Length} chunks...");
+            }
+
             if ((!hasTarget || !helloOk) && Time.time >= nextDiagLog)
             {
                 nextDiagLog = Time.time + 5f;
@@ -185,6 +196,7 @@ namespace MoonlightTogether
         }
 
         private float nextDiagLog;
+        private float nextChunkLog;
 
         public void Dispose()
         {

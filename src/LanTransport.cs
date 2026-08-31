@@ -58,11 +58,12 @@ namespace MoonlightTogether
             udp.Client.SendBufferSize = 4 * 1024 * 1024;
         }
 
-        public void Send(byte[] data, bool reliable)
+        public bool Send(byte[] data, bool reliable)
         {
             // (reliability is moot on loopback UDP — loss is effectively zero)
             udp.Send(data, data.Length, remote);
             sent++;
+            return true;
         }
 
         public void Poll()
