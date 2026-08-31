@@ -94,27 +94,7 @@ namespace MoonlightTogether
                 Time.time,
                 player.Mover.transform.position, // the ROOT never moves - see GOTCHAS
                 player.Mover.DesiredSmoothVelocity.magnitude,
-                StatePath(player.StateMachine)));
-        }
-
-        /// <summary>
-        /// Full nested state path, e.g. "PlayerInteractionStateMachine/PlayerFishingStateMachine/
-        /// FishingCastState". Round-3 finding: activities live in NESTED machines — the top-level
-        /// CurrentState only ever says "PlayerInteractionStateMachine", so descend to the leaf.
-        /// Read live each frame, never exit events (GOTCHAS).
-        /// </summary>
-        private static string StatePath(StateMachine machine)
-        {
-            var path = new System.Text.StringBuilder();
-            State current = machine.CurrentState;
-            int depth = 0;
-            while (current != null && depth++ < 8)
-            {
-                if (path.Length > 0) path.Append('/');
-                path.Append(current.GetType().Name);
-                current = (current as StateMachine)?.CurrentState;
-            }
-            return path.ToString();
+                SpikeUtil.StatePath(player.StateMachine)));
         }
 
         private void ReplayDelayed()

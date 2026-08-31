@@ -6,6 +6,30 @@ Manual checklist (PLAN.md §4). Watch `BepInEx\LogOutput.log` — probes log und
 Hotkeys are named by **command**, not key — bindings live in
 `BepInEx\config\com.dirtyredz.moonlightpeaks.moonlighttogether.cfg` and are user-remappable.
 Current bindings (2026-08-30): GhostKey=K · AppearanceKey=, · LobbyProbeKey=L · StateMirrorKey=.
+· LanGhostKey=F10 (default — rebind in the cfg if you like)
+
+## Spike 0e — LAN ghost session (LanGhostKey) — THE first networked ghost
+
+Two game instances on this PC see each other as live ghosts over loopback UDP.
+
+**Launching the second instance:** keep instance 1 running (launched via Steam as usual), then
+run `Moonlight Peaks.exe` **directly** from the game folder — the `steam_appid.txt` I placed
+there lets it start without the Steam launch bounce. In instance 2, load a **different save
+slot** than instance 1 (they share the save folder; same-slot double-writes could clobber).
+Note: both instances write the same `LogOutput.log`, so the log is messy — this test is judged
+visually.
+
+- [ ] Instance 2 launches directly and loads a save (this itself answers an open question —
+      record if it refuses)
+- [ ] Press **LanGhostKey** in BOTH instances → each logs `Session started (LAN loopback,
+      listening 2480x -> sending 2480y)` with opposite ports
+- [ ] A ghost appears in each instance at the other player's position (it wears that
+      instance's own save look — appearance sync is Phase 1)
+- [ ] Walk in one instance → the ghost moves smoothly in the other, with a matching gait
+- [ ] Harvest in one instance → the other's ghost plays the harvest swing
+- [ ] Close one instance (or press the key to stop) → the other's ghost despawns within ~3s
+      ("Peer timed out")
+- [ ] Room switches: ghost vanishes on switch and reappears on the next packet
 
 **Status: 0a ✅ · 0b ✅ · 0c ~ (guid round-trip ✅, visuals retest) · 0d retest — build 0.1.1
 fixes round 1's invisible spawns (front-of-player + ground-snap + position logging) and the

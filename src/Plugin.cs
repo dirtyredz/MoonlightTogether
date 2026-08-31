@@ -23,6 +23,7 @@ namespace MoonlightTogether
         internal static ConfigEntry<KeyCode> AppearanceKey;
         internal static ConfigEntry<KeyCode> LobbyProbeKey;
         internal static ConfigEntry<KeyCode> StateMirrorKey;
+        internal static ConfigEntry<KeyCode> LanGhostKey;
 
         private void Awake()
         {
@@ -40,6 +41,9 @@ namespace MoonlightTogether
             StateMirrorKey = Config.Bind(
                 "Spikes", "StateMirrorKey", KeyCode.F9,
                 "Toggle the delayed twin (spike 0d): replays your position/speed/state 0.5s late.");
+            LanGhostKey = Config.Bind(
+                "Spikes", "LanGhostKey", KeyCode.F10,
+                "Toggle the LAN ghost session (spike 0e): two game instances on this PC see each other as ghosts over loopback.");
 
             var host = new GameObject("MoonlightTogetherSpikes");
             DontDestroyOnLoad(host);
@@ -47,9 +51,11 @@ namespace MoonlightTogether
             host.AddComponent<AppearanceSpike>();
             host.AddComponent<LobbyProbe>();
             host.AddComponent<StateMirrorSpike>();
+            host.AddComponent<LanGhostSpike>();
 
             Log.LogInfo($"{PluginName} {PluginVersion} spike build loaded. " +
-                $"Ghost: {GhostKey.Value}, appearance: {AppearanceKey.Value}, lobby probe: {LobbyProbeKey.Value}, state mirror: {StateMirrorKey.Value}.");
+                $"Ghost: {GhostKey.Value}, appearance: {AppearanceKey.Value}, lobby probe: {LobbyProbeKey.Value}, " +
+                $"state mirror: {StateMirrorKey.Value}, LAN ghost: {LanGhostKey.Value}.");
         }
     }
 }

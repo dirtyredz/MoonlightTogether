@@ -35,6 +35,26 @@ namespace MoonlightTogether
             return pos;
         }
 
+        /// <summary>
+        /// Full nested state path, e.g. "PlayerInteractionStateMachine/PlayerFishingStateMachine/
+        /// FishingCastState". Activities live in NESTED machines — the top-level CurrentState only
+        /// names the outer machine, so descend to the leaf. Read live each frame, never exit
+        /// events (docs/GOTCHAS.md).
+        /// </summary>
+        internal static string StatePath(StateMachine machine)
+        {
+            var path = new System.Text.StringBuilder();
+            State current = machine.CurrentState;
+            int depth = 0;
+            while (current != null && depth++ < 8)
+            {
+                if (path.Length > 0) path.Append('/');
+                path.Append(current.GetType().Name);
+                current = (current as StateMachine)?.CurrentState;
+            }
+            return path.ToString();
+        }
+
         internal static void LogSpawn(string tag, Vector3 puppetPos)
         {
             Vector3 playerPos = PlayerBody.position;
