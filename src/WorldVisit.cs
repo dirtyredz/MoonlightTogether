@@ -226,8 +226,54 @@ namespace MoonlightTogether
             GhostSession.Active?.SendWorldBlob(blob);
         }
 
+        /// <summary>
+        /// The borrowed slot's save card, built by hand: the game's CreateMetaData reads the
+        /// STATIC Instance for its Guid — it stomped a real save once (in-world) and NREs at
+        /// the main menu (seamless join). Never call it on a non-Instance graph.
+        /// </summary>
+        private static GameMetaPersistence BuildMetaFor(GamePersistence graph)
+        {
+            int coins = 0;
+            foreach (InventoryPersistence inventory in graph.Player.Inventories)
+            {
+                if (inventory.Guid != AddressableLibrary<AssetLibrary>.Instance.WalletInventoryEntity.SerializedGuid) continue;
+                foreach (InventorySlotPersistence slot in inventory.Slots)
+                {
+                    if (!(slot.ItemAsset != AddressableLibrary<AssetLibrary>.Instance.CoinItemAsset)) coins += slot.Amount;
+                }
+            }
+            var vars = AddressableLibrary<VariableLibrary>.Instance;
+            return new GameMetaPersistence
+            {
+                Guid = graph.Guid,
+                PlayerName = vars.PlayerName.GetStringValue(graph),
+                Coins = coins,
+                DayInSeason = vars.DayInSeason.GetIntValue(graph),
+                Year = vars.Year.GetIntValue(graph),
+                SeasonAssetGuid = vars.Season.GetAssetValue(graph)?.SerializedGuid ?? SerializedGuid.Empty,
+                Playtime = graph.Player.Playtime,
+                TimeCreated = graph.TimeCreated,
+                TimeLastPlayed = DateTime.UtcNow.ToString("O"),
+            };
+        }
+
         /// <summary>The peer's world arrived: fresh slot, graft our look, exit, auto-load.</summary>
         private void HandleWorldBlob(byte[] blob)
+        {
+            try
+            {
+                HandleWorldBlobInner(blob);
+            }
+            catch (Exception e)
+            {
+                // Never die silently mid-stage: log, reset, and let a retry start clean.
+                MoonlightTogetherPlugin.Log.LogError($"[Visit] Staging the borrowed world failed: {e}");
+                stage = Stage.Idle;
+                myDiskLook = null;
+            }
+        }
+
+        private void HandleWorldBlobInner(byte[] blob)
         {
             var log = MoonlightTogetherPlugin.Log;
             if (stage != Stage.AwaitingBlob)
@@ -276,12 +322,7 @@ namespace MoonlightTogether
             visitGuid = visited.Guid;
             if (GamePersistence.Instance != null) homeGuid = GamePersistence.Instance.Guid; // else set at seamless start
 
-            // DANGER (learned the hard way): CreateMetaData stamps Guid from the STATIC
-            // Instance — the save currently loaded — not from the graph it's called on. Left
-            // alone, the borrowed metadata lands in the PLAYER'S OWN save directory and stomps
-            // it (docs/GOTCHAS.md, incident 2026-08-31). Always override to the borrowed slot.
-            GameMetaPersistence meta = visited.CreateMetaData();
-            meta.Guid = visited.Guid;
+            GameMetaPersistence meta = BuildMetaFor(visited); // never CreateMetaData on a non-Instance graph
             PersistenceService.Instance.SaveGamePersistenceAsync(visited, meta).GetAwaiter().GetResult();
             RememberForCleanup(visitGuid);
             VisitGuard.VisitGuid = visitGuid;

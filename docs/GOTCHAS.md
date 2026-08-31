@@ -5,8 +5,10 @@ research pass; grows with the project.
 
 ## SAVE-SAFETY INCIDENT (2026-08-31) — read before touching persistence
 
-- **`GamePersistence.CreateMetaData()` stamps `Guid = Instance.Guid` — the STATIC currently
-  loaded save, NOT the graph it's called on.** Calling it on any other graph (a deserialized
+- **`GamePersistence.CreateMetaData()` is doubly unsafe on non-Instance graphs** — it stamps
+  `Guid = Instance.Guid` (the STATIC loaded save; second bite 2026-08-31: it also **NREs at
+  the main menu** where Instance is null, which silently killed seamless join's first blob).
+  Build borrowed-slot metadata by hand (`WorldVisit.BuildMetaFor`). Original incident: Calling it on any other graph (a deserialized
   peer world) writes that metadata into the LOADED save's directory, overwriting the player's
   own save card. This stomped the user's Dirtyredz meta during the first world visit (world
   data unharmed; meta restored from `.bak`). Rule: after `CreateMetaData()` on a non-Instance
