@@ -5,6 +5,10 @@ research pass; grows with the project.
 
 ## Found in-game (spike rounds 1–2, 2026-08-30)
 
+- **Damp every animator float you replay from the network.** The sender's rig feeds `Speed` a
+  per-frame smooth value; applying 20Hz packet values raw makes the walk/idle blend pop —
+  visible as a head bob on every start, stop, and turn. Use
+  `Animator.SetFloat(param, value, dampTime, deltaTime)` (~0.12s) on the receiving side.
 - **`MinigameCharacterAnimator` also runs its own head-look math** (weight ramp in `Update`,
   head-bone slerp in `LateUpdate`) — even unused it grabs a frame of influence during body
   turns and bobs the head. For network ghosts disable BOTH wrapper components
