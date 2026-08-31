@@ -99,18 +99,33 @@ namespace MoonlightTogether
             session?.Update();
         }
 
-        /// <summary>Most recently played save (by meta timestamp — the list itself is unsorted).</summary>
+        /// <summary>Most recently played save (by meta timestamp — the list itself is unsorted).
+        /// In DevMode a save pinned via DevGuestSave (name or guid) wins — two instances on one
+        /// PC share the library, so "newest" would answer the same for both.</summary>
         internal static GameMetaPersistence FindNewestSave()
         {
+            string pin = MoonlightTogetherPlugin.DevMode.Value ? MoonlightTogetherPlugin.DevGuestSave?.Value?.Trim() : null;
+
             GameMetaPersistence newest = null;
             foreach (GameMetaPersistence meta in PersistenceService.GameMetaPersistences)
             {
+                if (meta == null) continue;
+                if (!string.IsNullOrEmpty(pin)
+                    && (string.Equals(meta.PlayerName, pin, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(meta.Guid.ToString(), pin, StringComparison.OrdinalIgnoreCase)))
+                {
+                    MoonlightTogetherPlugin.Log.LogInfo($"[SteamLobby] DevGuestSave pin: using '{meta.PlayerName}' ({meta.Guid}).");
+                    return meta;
+                }
                 // ISO-8601 "O" timestamps compare ordinally as chronologically.
-                if (meta != null && (newest == null
-                    || string.CompareOrdinal(meta.TimeLastPlayed, newest.TimeLastPlayed) > 0))
+                if (newest == null || string.CompareOrdinal(meta.TimeLastPlayed, newest.TimeLastPlayed) > 0)
                 {
                     newest = meta;
                 }
+            }
+            if (!string.IsNullOrEmpty(pin))
+            {
+                MoonlightTogetherPlugin.Log.LogWarning($"[SteamLobby] DevGuestSave pin '{pin}' matched no save - falling back to newest.");
             }
             return newest;
         }

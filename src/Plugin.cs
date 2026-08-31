@@ -32,6 +32,7 @@ namespace MoonlightTogether
         internal static ConfigEntry<string> FriendSteamId;
         internal static ConfigEntry<bool> AutoVisitHost;
         internal static ConfigEntry<bool> DevMode;
+        internal static ConfigEntry<string> DevGuestSave;
         internal static ConfigEntry<string> FakeVersion;
         internal static ConfigEntry<string> VisitCleanupList;
 
@@ -45,6 +46,9 @@ namespace MoonlightTogether
 
             if (DevMode.Value)
             {
+                DevGuestSave = Config.Bind(
+                    "Debug", "DevGuestSave", "",
+                    "DevMode: pin which save seamless-join/auto-load uses on THIS instance (character name or save guid). Needed for two-instance testing on one PC, where both instances share the save library.");
                 GhostKey = Config.Bind(
                     "Spikes", "GhostKey", KeyCode.F6,
                     "DevMode: toggle the offline ghost puppet (spike 0b).");
