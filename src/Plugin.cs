@@ -83,9 +83,9 @@ namespace MoonlightTogether
 
             new Harmony(PluginGuid).PatchAll(typeof(VisitGuard));
 
-            Log.LogInfo($"{PluginName} {PluginVersion} spike build loaded. " +
-                $"Ghost: {GhostKey.Value}, appearance: {AppearanceKey.Value}, lobby probe: {LobbyProbeKey.Value}, " +
-                $"state mirror: {StateMirrorKey.Value}, LAN ghost: {LanGhostKey.Value}.");
+            Log.LogInfo($"{PluginName} {PluginVersion} loaded. Keys - ghost: {GhostKey.Value}, appearance: {AppearanceKey.Value}, " +
+                $"lobby probe: {LobbyProbeKey.Value}, state mirror: {StateMirrorKey.Value}, LAN ghost: {LanGhostKey.Value}, " +
+                $"Steam session: {SteamGhostKey.Value}, visit: {VisitKey.Value}.");
         }
     }
 }
