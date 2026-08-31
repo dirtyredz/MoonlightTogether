@@ -2,6 +2,20 @@
 
 Newest first. Each entry: what we decided, why, and what we rejected.
 
+## 2026-08-31 — Borrowed worlds are RAM-only (never written to the save library)
+
+A visited world used to be staged as a real on-disk save slot and auto-loaded, with three
+cleanup paths deleting it afterward. Cleanup is a losing game: the game's own quit-to-menu,
+force-closes, and per-instance config splits each leaked a phantom entry into the user's save
+list (one shipped to a real test round — "i gained a third save"). Now `BorrowedWorldLoader`
+Harmony-intercepts `FileSystemPersistenceService.LoadGamePersistenceAsync` and serves the
+received graph from memory under a sentinel guid; the vanilla load pipeline runs unchanged,
+but no file ever exists, so no phantom save is possible and there is nothing to clean.
+`WorldVisit.RepairLastPlayedPointer` keeps the global "last played" pointer (the menu's
+Continue button) aimed at the user's own save while visiting. The old cleanup sweep remains
+only to drain slots left by pre-0.1.14 builds. **Rejected:** keeping disk staging with more
+cleanup paths (whack-a-mole); hiding staged slots from the save-list UI (still writes disk).
+
 ## 2026-08-31 — Phase 3 (world visiting) built ahead of its roadmap gate
 
 The roadmap gated visiting on "Phases 1–2 land and hold up through a game patch"; the user

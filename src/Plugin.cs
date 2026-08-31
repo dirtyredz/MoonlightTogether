@@ -109,6 +109,7 @@ namespace MoonlightTogether
 
             var harmony = new Harmony(PluginGuid);
             harmony.PatchAll(typeof(VisitGuard));
+            harmony.PatchAll(typeof(BorrowedWorldLoader));
             harmony.PatchAll(typeof(VisitDiagnostics));
             harmony.PatchAll(typeof(PauseMenuButton));
 

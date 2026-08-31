@@ -8,15 +8,16 @@ namespace MoonlightTogether
     /// <summary>
     /// Phase 3 v1 — visiting a friend's world. Press VisitKey during a ghost session to request
     /// the peer's world; their instance serializes its live persistence graph and streams it
-    /// over; this side writes it into a FRESH save slot (never the peer's GUID — on a shared
-    /// test machine that would overwrite the real save), grafts YOUR look onto the copy's
-    /// player (so you walk their world as yourself, not wearing their face), exits to the menu,
-    /// and auto-loads in. The ghost session survives the transition — once both are in the same
-    /// room of the same world, ghosts render as usual.
+    /// over; this side holds the copy IN MEMORY ONLY (BorrowedWorldLoader serves it to the
+    /// game's load pipeline — nothing is ever written to the save library, so no phantom save
+    /// can appear in the list), grafts YOUR look onto the copy's player (so you walk their
+    /// world as yourself, not wearing their face), exits to the menu, and auto-loads in. The
+    /// ghost session survives the transition — once both are in the same room of the same
+    /// world, ghosts render as usual.
     ///
     /// v1 rules: the borrowed world is a frozen copy (worlds drift after the join); nothing
     /// you do there persists (VisitGuard suppresses ALL saves of it) or travels back; going
-    /// home = quit to menu and load your own save. Borrowed slots are deleted on next startup.
+    /// home = quit to menu and load your own save. Dropping the RAM copy IS the cleanup.
     /// </summary>
     internal sealed class WorldVisit : MonoBehaviour
     {
@@ -60,6 +61,7 @@ namespace MoonlightTogether
         private void Update()
         {
             RunCleanupSweep();
+            RepairLastPlayedPointer();
             ResubscribeIfSessionChanged();
 
             if (UnityEngine.Input.GetKeyDown(MoonlightTogetherPlugin.VisitKey.Value)) HandleVisitKey();
@@ -108,15 +110,7 @@ namespace MoonlightTogether
                 if (app != null && app.CurrentState is AppMenuStateMachine)
                 {
                     VisitGuard.VisitGuid = default;
-                    if (!visitGuid.IsEmpty)
-                    {
-                        try
-                        {
-                            PersistenceService.Instance.DeleteGamePersistenceAsync(visitGuid).GetAwaiter().GetResult();
-                            MoonlightTogetherPlugin.Log.LogInfo($"[Visit] Borrowed slot {visitGuid} deleted.");
-                        }
-                        catch (Exception) { /* next-launch cleanup list still has it */ }
-                    }
+                    BorrowedWorldLoader.BorrowedWorld = null; // drop the RAM copy - that IS the cleanup
                     SessionHud.ShowNotice("Your host has disconnected.\nThe session has ended.");
                     stage = Stage.Idle;
                 }
@@ -239,38 +233,7 @@ namespace MoonlightTogether
             GhostSession.Active?.SendWorldBlob(blob);
         }
 
-        /// <summary>
-        /// The borrowed slot's save card, built by hand: the game's CreateMetaData reads the
-        /// STATIC Instance for its Guid — it stomped a real save once (in-world) and NREs at
-        /// the main menu (seamless join). Never call it on a non-Instance graph.
-        /// </summary>
-        private static GameMetaPersistence BuildMetaFor(GamePersistence graph)
-        {
-            int coins = 0;
-            foreach (InventoryPersistence inventory in graph.Player.Inventories)
-            {
-                if (inventory.Guid != AddressableLibrary<AssetLibrary>.Instance.WalletInventoryEntity.SerializedGuid) continue;
-                foreach (InventorySlotPersistence slot in inventory.Slots)
-                {
-                    if (!(slot.ItemAsset != AddressableLibrary<AssetLibrary>.Instance.CoinItemAsset)) coins += slot.Amount;
-                }
-            }
-            var vars = AddressableLibrary<VariableLibrary>.Instance;
-            return new GameMetaPersistence
-            {
-                Guid = graph.Guid,
-                PlayerName = vars.PlayerName.GetStringValue(graph),
-                Coins = coins,
-                DayInSeason = vars.DayInSeason.GetIntValue(graph),
-                Year = vars.Year.GetIntValue(graph),
-                SeasonAssetGuid = vars.Season.GetAssetValue(graph)?.SerializedGuid ?? SerializedGuid.Empty,
-                Playtime = graph.Player.Playtime,
-                TimeCreated = graph.TimeCreated,
-                TimeLastPlayed = DateTime.UtcNow.ToString("O"),
-            };
-        }
-
-        /// <summary>The peer's world arrived: fresh slot, graft our look, exit, auto-load.</summary>
+        /// <summary>The peer's world arrived: graft our look, hold it in RAM, exit, auto-load.</summary>
         private void HandleWorldBlob(byte[] blob)
         {
             try
@@ -330,27 +293,28 @@ namespace MoonlightTogether
             theirs.BodyView = new AssetRef<BodyViewAsset>(mine.BodyView.Asset);
             theirs.Customizations = new List<CustomizationPersistence>(mine.Customizations);
 
-            // Fresh slot GUID: never the peer's (same-machine testing shares one save library).
+            // Fresh sentinel GUID: never the peer's (same-machine testing shares one save
+            // library, and the guid must never collide with a real save on disk).
             visited.Guid = SerializedGuid.NewGuid();
             visitGuid = visited.Guid;
             if (GamePersistence.Instance != null) homeGuid = GamePersistence.Instance.Guid; // else set at seamless start
 
-            GameMetaPersistence meta = BuildMetaFor(visited); // never CreateMetaData on a non-Instance graph
-            PersistenceService.Instance.SaveGamePersistenceAsync(visited, meta).GetAwaiter().GetResult();
-            RememberForCleanup(visitGuid);
+            // RAM only: BorrowedWorldLoader serves this graph to the game's load pipeline.
+            // Nothing is written to the save library — no slot, no meta, nothing to clean up.
+            BorrowedWorldLoader.BorrowedWorld = visited;
             VisitGuard.VisitGuid = visitGuid;
 
             pendingLoadGuid = visitGuid;
             stage = Stage.WaitingForMenu;
             if (GamePersistence.Instance != null)
             {
-                log.LogInfo($"[Visit] Borrowed world staged as slot {visitGuid} - leaving your world (it saves normally). Press the visit key again anytime to go home.");
+                log.LogInfo("[Visit] Their world arrived (kept in memory - your save list is untouched). Leaving your world; it saves normally. Press the visit key again anytime to go home.");
                 EventBus.OnExitGameRequest.Dispatch();
             }
             else
             {
                 // Seamless join: already at the menu — the next poll loads straight in.
-                log.LogInfo($"[Visit] Borrowed world staged as slot {visitGuid} - loading in. Press the visit key anytime to go home.");
+                log.LogInfo("[Visit] Their world arrived (kept in memory - your save list is untouched). Loading in...");
                 nextMenuPoll = 0f;
             }
         }
@@ -371,34 +335,34 @@ namespace MoonlightTogether
                 if (goingHome)
                 {
                     VisitGuard.VisitGuid = default;
-                    try
-                    {
-                        PersistenceService.Instance.DeleteGamePersistenceAsync(visitGuid).GetAwaiter().GetResult();
-                        MoonlightTogetherPlugin.Log.LogInfo($"[Visit] Borrowed slot {visitGuid} deleted.");
-                    }
-                    catch (Exception)
-                    {
-                        // still on the next-launch cleanup list
-                    }
+                    BorrowedWorldLoader.BorrowedWorld = null; // drop the RAM copy - that IS the cleanup
                 }
             }
         }
 
-        // ---- borrowed-slot cleanup (they must never linger in the save list) ----
+        // ---- legacy cleanup + Continue-pointer repair ----
 
-        private void RememberForCleanup(SerializedGuid guid)
+        /// <summary>
+        /// The game stamps "last played save" into its global file when the borrowed world
+        /// loads. Left alone, the menu's Continue button would later chase a save that only
+        /// ever existed in memory (worst case starting a brand-new game under that guid).
+        /// While visiting, point it back at YOUR save.
+        /// </summary>
+        private void RepairLastPlayedPointer()
         {
-            string existing = MoonlightTogetherPlugin.VisitCleanupList.Value;
-            MoonlightTogetherPlugin.VisitCleanupList.Value =
-                string.IsNullOrEmpty(existing) ? guid.ToString() : existing + ";" + guid;
+            if (!VisitGuard.IsVisiting || homeGuid.IsEmpty) return;
+            var global = GlobalPersistence.Instance;
+            if (global == null || global.LastPlayedGameSave != VisitGuard.VisitGuid) return;
+            global.LastPlayedGameSave = homeGuid;
+            PersistenceService.Instance?.SaveGlobalPersistenceAsync(global).GetAwaiter().GetResult();
+            MoonlightTogetherPlugin.Log.LogInfo("[Visit] Continue-button pointer repaired to your own save.");
         }
 
         /// <summary>
-        /// Continuous borrowed-slot cleanup — not just at startup. A guest can leave the
-        /// borrowed world through the game's OWN quit (or close the game), bypassing the
-        /// go-home/kick delete paths; the slot must never sit in the save list until a restart.
-        /// Never sweeps mid-flow (stage guard) so a freshly staged slot can't be deleted
-        /// before it loads.
+        /// LEGACY sweep: builds before 0.1.14 wrote borrowed worlds to real save slots and
+        /// queued them here for deletion; some may still linger on disk (one did). Borrowed
+        /// worlds are RAM-only now, so nothing new ever enters this list — this just drains
+        /// what old builds left behind. Never sweeps mid-flow (stage guard).
         /// </summary>
         private void RunCleanupSweep()
         {
