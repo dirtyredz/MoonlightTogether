@@ -1,3 +1,4 @@
+using System;
 using Steamworks;
 using UnityEngine;
 
@@ -26,6 +27,7 @@ namespace MoonlightTogether
         private Callback<LobbyEnter_t> lobbyEntered;
         private Callback<LobbyChatUpdate_t> lobbyChatUpdate;
         private bool callbacksReady;
+        private bool launchArgsChecked;
 
         private void Update()
         {
@@ -38,6 +40,26 @@ namespace MoonlightTogether
                 joinRequested = Callback<GameLobbyJoinRequested_t>.Create(HandleJoinRequested);
                 lobbyEntered = Callback<LobbyEnter_t>.Create(HandleLobbyEntered);
                 lobbyChatUpdate = Callback<LobbyChatUpdate_t>.Create(HandleLobbyChatUpdate);
+            }
+
+            // Accepting an invite while the game is NOT running makes Steam LAUNCH the game
+            // with "+connect_lobby <id>" instead of firing GameLobbyJoinRequested — join it
+            // ourselves once Steam is up.
+            if (callbacksReady && !launchArgsChecked)
+            {
+                launchArgsChecked = true;
+                string[] args = Environment.GetCommandLineArgs();
+                for (int i = 0; i < args.Length - 1; i++)
+                {
+                    if (args[i].Equals("+connect_lobby", StringComparison.OrdinalIgnoreCase)
+                        && ulong.TryParse(args[i + 1], out ulong launchLobby))
+                    {
+                        MoonlightTogetherPlugin.Log.LogInfo(
+                            $"[SteamLobby] Launched via invite - joining lobby {launchLobby}. Load a save to appear to your friend.");
+                        SteamMatchmaking.JoinLobby(new CSteamID(launchLobby));
+                        break;
+                    }
+                }
             }
 
             if (UnityEngine.Input.GetKeyDown(MoonlightTogetherPlugin.SteamGhostKey.Value))
