@@ -45,6 +45,11 @@
       <HintPath>$(MoonlightPeaksManagedPath)\UnityEngine.PhysicsModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- FontStyle for the SessionHud label. -->
+    <Reference Include="UnityEngine.TextRenderingModule">
+      <HintPath>$(MoonlightPeaksManagedPath)\UnityEngine.TextRenderingModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <!-- GUI/GUILayout for the FriendPicker invite panel. -->
     <Reference Include="UnityEngine.IMGUIModule">
       <HintPath>$(MoonlightPeaksManagedPath)\UnityEngine.IMGUIModule.dll</HintPath>
