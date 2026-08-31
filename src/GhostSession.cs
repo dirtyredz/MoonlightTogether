@@ -55,6 +55,7 @@ namespace MoonlightTogether
 
         private SerializedGuid peerHeldGuid;
         private SerializedGuid appliedHeldGuid;
+        private float nextHeldRetry;
         private AddressableHandle heldHandle;
         private ItemAsset appliedHeldItem;
 
@@ -322,11 +323,11 @@ namespace MoonlightTogether
 
         private void ApplyHeldItem()
         {
-            if (peerHeldGuid == appliedHeldGuid) return;
+            if (peerHeldGuid == appliedHeldGuid || Time.time < nextHeldRetry) return;
             ClearHeldItem();
-            appliedHeldGuid = peerHeldGuid;
             if (peerHeldGuid.IsEmpty)
             {
+                appliedHeldGuid = peerHeldGuid;
                 MoonlightTogetherPlugin.Log.LogInfo($"{tag} Peer emptied their hands.");
                 return;
             }
@@ -334,25 +335,18 @@ namespace MoonlightTogether
             ItemAsset item = Asset.Load<ItemAsset>(peerHeldGuid);
             if (item == null)
             {
+                appliedHeldGuid = peerHeldGuid; // permanent for this guid — version drift won't heal
                 MoonlightTogetherPlugin.Log.LogWarning($"{tag} Held item guid {peerHeldGuid} did not resolve (version drift?).");
                 return;
             }
 
-            // The rig INSTANCE under the ghost — never the animator wrapper's serialized
-            // reference, which can point at the prefab asset (a tool parented to a prefab
-            // transform renders nowhere).
-            BodyViewAsset rig = ghost.GetComponentInChildren<BodyViewAsset>(true);
-            Transform locator = rig != null && rig.Locators != null ? rig.Locators.ItemGrabLocator : null;
+            Transform locator = FindGrabLocator();
             if (locator == null)
             {
-                MoonlightTogetherPlugin.Log.LogWarning($"{tag} Ghost rig has no ItemGrabLocator (rig={(rig != null ? rig.name : "null")}).");
+                nextHeldRetry = Time.time + 1f; // rig may still be loading async — retry
                 return;
             }
-            if (!locator.IsChildOf(ghost.transform))
-            {
-                MoonlightTogetherPlugin.Log.LogWarning($"{tag} ItemGrabLocator is NOT under the ghost instance - refusing to attach there.");
-                return;
-            }
+            appliedHeldGuid = peerHeldGuid;
 
             appliedHeldItem = item;
             MinigameCharacterView owner = ghost;
@@ -369,6 +363,57 @@ namespace MoonlightTogether
                     MoonlightTogetherPlugin.Log.LogInfo($"{tag} Ghost now holds '{item.name}' (locator {locator.name} at {locator.position}).");
                 });
             MoonlightTogetherPlugin.Log.LogInfo($"{tag} Held-item visual loading: '{item.name}'...");
+        }
+
+        /// <summary>
+        /// The minigame puppet rig ships with its BodyViewAsset.Locators UNWIRED (puppets never
+        /// hold items in the minigames), so cascade: any wired locator component → a transform
+        /// named like the grab locator → the right-hand bone. The skeleton is shared with the
+        /// player rig, so the named node usually exists even where the wiring doesn't.
+        /// </summary>
+        private Transform FindGrabLocator()
+        {
+            foreach (BodyViewAsset rig in ghost.GetComponentsInChildren<BodyViewAsset>(true))
+            {
+                if (rig.Locators != null && rig.Locators.ItemGrabLocator != null
+                    && rig.Locators.ItemGrabLocator.IsChildOf(ghost.transform))
+                {
+                    return rig.Locators.ItemGrabLocator;
+                }
+            }
+
+            Transform[] all = ghost.GetComponentsInChildren<Transform>(true);
+            foreach (Transform t in all)
+            {
+                string n = t.name.ToLowerInvariant();
+                if (n.Contains("itemgrab") || n.Contains("grablocator") || n.Contains("item_grab"))
+                {
+                    MoonlightTogetherPlugin.Log.LogInfo($"{tag} Grab locator by name: '{t.name}'.");
+                    return t;
+                }
+            }
+            foreach (Transform t in all)
+            {
+                string n = t.name.ToLowerInvariant();
+                if ((n.Contains("hand") && (n.Contains("_r") || n.Contains("right") || n.EndsWith(".r"))))
+                {
+                    MoonlightTogetherPlugin.Log.LogInfo($"{tag} Grab locator fallback: right-hand bone '{t.name}'.");
+                    return t;
+                }
+            }
+
+            var candidates = new System.Text.StringBuilder();
+            foreach (Transform t in all)
+            {
+                string n = t.name.ToLowerInvariant();
+                if (n.Contains("hand") || n.Contains("grab") || n.Contains("hold") || n.Contains("locator"))
+                {
+                    candidates.Append(t.name).Append(", ");
+                }
+            }
+            MoonlightTogetherPlugin.Log.LogWarning(
+                $"{tag} No grab locator anywhere on the ghost rig. Hand/locator-ish nodes: [{candidates}]");
+            return null;
         }
 
         private void ClearHeldItem()
