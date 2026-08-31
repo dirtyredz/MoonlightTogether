@@ -256,9 +256,15 @@ namespace MoonlightTogether
 
             if (ghostAnim == null) return;
             var lib = AddressableLibrary<AnimatorParameterLibrary>.Instance;
-            // Damped: the sender's rig feeds Speed a per-frame smooth value; raw 20Hz steps make
-            // the walk/idle blend pop, which reads as a head bob on every start/stop/turn.
-            ghostAnim.SetFloat(lib.Speed.AssetName, target.Speed, 0.12f, Time.deltaTime);
+            // Damped ASYMMETRICALLY. The locomotion state scales its clip speed by the Speed
+            // param and exits on stride progress — slam Speed to 0 and the walk clip freezes
+            // mid-stride with the exit transition deadlocked (the frozen "spazzing" ghost;
+            // convicted via stateTime 0.34->0.35 over 6s in telemetry). Fast attack keeps the
+            // gait responsive; slow release mimics CharacterMover's decay so the stride keeps
+            // playing through the exit back to idle.
+            float currentSpeed = ghostAnim.GetFloat(lib.Speed.AssetName);
+            ghostAnim.SetFloat(lib.Speed.AssetName, target.Speed,
+                target.Speed >= currentSpeed ? 0.08f : 0.3f, Time.deltaTime);
             ghostAnim.SetBool(lib.IsSitting, (target.Flags & Protocol.StateFlags.Sitting) != 0);
             ghostAnim.SetBool(lib.IsFishing, (target.Flags & Protocol.StateFlags.Fishing) != 0);
             ghostAnim.SetBool(lib.IsBroomRiding, (target.Flags & Protocol.StateFlags.BroomRiding) != 0);
