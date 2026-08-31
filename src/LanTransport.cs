@@ -30,6 +30,10 @@ namespace MoonlightTogether
 
         public event Action<byte[]> OnMessage;
 
+        /// <summary>True when this instance found port A taken and joined as the second party —
+        /// the LAN stand-in for "accepted an invite" (lets seamless join be tested locally).</summary>
+        internal bool JoinedExisting => localPort == PortB;
+
         public LanTransport()
         {
             try

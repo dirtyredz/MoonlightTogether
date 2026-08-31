@@ -18,8 +18,22 @@ namespace MoonlightTogether
             {
                 if (session == null)
                 {
-                    session = new GhostSession(new LanTransport(), "[LanGhost]");
+                    var lan = new LanTransport();
+                    session = new GhostSession(lan, "[LanGhost]");
                     MoonlightTogetherPlugin.Log.LogInfo("[LanGhost] Start the other instance and press the key there too.");
+                    // The port-B side is the "guest" — mirror the Steam join flow so seamless
+                    // join / auto-visit are LAN-testable without a second machine.
+                    if (lan.JoinedExisting)
+                    {
+                        if (GamePersistence.Instance == null && MoonlightTogetherPlugin.AutoVisitHost.Value)
+                        {
+                            WorldVisit.QueueSeamlessJoin();
+                        }
+                        else if (GamePersistence.Instance != null && MoonlightTogetherPlugin.AutoVisitHost.Value)
+                        {
+                            WorldVisit.QueueAutoVisit();
+                        }
+                    }
                 }
                 else
                 {
