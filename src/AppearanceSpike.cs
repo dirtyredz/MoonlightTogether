@@ -56,7 +56,7 @@ namespace MoonlightTogether
             log.LogInfo($"[AppearanceSpike] Live BodyView guid={liveBody.SerializedGuid} " +
                         $"persisted BodyView guid={persisted.BodyView.SerializedGuid} inForm={inForm}.");
 
-            Transform playerT = player.transform;
+            Transform playerT = SpikeUtil.PlayerBody;
             Vector3 spawnPos = SpikeUtil.GroundSnap(playerT.position + playerT.forward * 2.2f - playerT.right * 1.2f);
             puppet = Object.Instantiate(
                 AddressableLibrary<AssetLibrary>.Instance.MinigameCharacterView,

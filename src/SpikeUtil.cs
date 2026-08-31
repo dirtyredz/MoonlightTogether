@@ -10,10 +10,17 @@ namespace MoonlightTogether
     /// </summary>
     internal static class SpikeUtil
     {
+        /// <summary>
+        /// The transform that actually moves. The PlayerView ROOT stays at the scene origin
+        /// forever — the body is the Mover's transform (see docs/GOTCHAS.md; DeadReckoning's
+        /// SkullGuide.PlayerPos does the same).
+        /// </summary>
+        internal static Transform PlayerBody => MonoBehaviourSingleton<PlayerView>.Instance.Mover.transform;
+
         /// <summary>A ground-snapped point in front of the player.</summary>
         internal static Vector3 SpawnPointInFront(float distance)
         {
-            Transform player = MonoBehaviourSingleton<PlayerView>.Instance.transform;
+            Transform player = PlayerBody;
             return GroundSnap(player.position + player.forward * distance);
         }
 
@@ -30,7 +37,7 @@ namespace MoonlightTogether
 
         internal static void LogSpawn(string tag, Vector3 puppetPos)
         {
-            Vector3 playerPos = MonoBehaviourSingleton<PlayerView>.Instance.transform.position;
+            Vector3 playerPos = PlayerBody.position;
             MoonlightTogetherPlugin.Log.LogInfo(
                 $"{tag} Spawned at {puppetPos} (you are at {playerPos}, distance {Vector3.Distance(puppetPos, playerPos):F1}m) - it should be right in front of you.");
         }

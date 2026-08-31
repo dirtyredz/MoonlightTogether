@@ -3,7 +3,14 @@
 Non-obvious traps. Seeded from workspace-wide modding experience + the 2026-08-30 decompile
 research pass; grows with the project.
 
-## Found in-game (spike round 1, 2026-08-30)
+## Found in-game (spike rounds 1–2, 2026-08-30)
+
+- **`PlayerView`'s root transform NEVER moves — it sits at the scene origin forever.** The
+  moving body is `PlayerView.Instance.Mover.transform` (DeadReckoning's `PlayerPos()` already
+  knew this). Reading the root explains round 2 entirely: every puppet spawned at the world
+  origin (visible only because the house interior sits near origin → "keys only work in the
+  house"), and the twin recorded origin forever → running animation, zero movement. Any
+  position read or spawn placement MUST use the Mover transform.
 
 - **Never capture appearance off the live rig while the player is in a form.** In bat/cat form
   the live body wears only the 2 form-layer VFX items — applying that to the humanoid puppet

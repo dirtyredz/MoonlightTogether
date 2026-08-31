@@ -69,7 +69,7 @@ namespace MoonlightTogether
             // Round-1 lesson: a sideways offset clips through walls indoors. The twin now replays
             // your exact path (real ghosts occupy the friend's true position anyway) — walk and it
             // trails you; stand still and it catches up and overlaps, which is fine for a spike.
-            lastAppliedPos = MonoBehaviourSingleton<PlayerView>.Instance.transform.position;
+            lastAppliedPos = SpikeUtil.PlayerBody.position;
 
             puppet = Object.Instantiate(
                 AddressableLibrary<AssetLibrary>.Instance.MinigameCharacterView,
@@ -92,7 +92,7 @@ namespace MoonlightTogether
             State state = player.StateMachine.CurrentState; // read live, never exit events (GOTCHAS)
             samples.Enqueue(new Sample(
                 Time.time,
-                player.transform.position,
+                player.Mover.transform.position, // the ROOT never moves - see GOTCHAS
                 player.Mover.DesiredSmoothVelocity.magnitude,
                 state != null ? state.GetType().Name : ""));
         }
