@@ -30,6 +30,11 @@
       <HintPath>$(MoonlightPeaksManagedPath)\UnityEngine.InputLegacyModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- Physics.Raycast for ground-snapping puppet spawn points. -->
+    <Reference Include="UnityEngine.PhysicsModule">
+      <HintPath>$(MoonlightPeaksManagedPath)\UnityEngine.PhysicsModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
 
     <Reference Include="Vampire.Runtime">
       <HintPath>$(MoonlightPeaksManagedPath)\Vampire.Runtime.dll</HintPath>

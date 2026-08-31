@@ -30,8 +30,8 @@ namespace MoonlightTogether
         private readonly HashSet<string> verifiedParams = new HashSet<string>();
         private MinigameCharacterView puppet;
         private bool ready;
-        private Vector3 offset;
         private Vector3 lastAppliedPos;
+        private float nextPositionLog;
 
         private void Update()
         {
@@ -66,21 +66,23 @@ namespace MoonlightTogether
                 return;
             }
 
-            Transform player = MonoBehaviourSingleton<PlayerView>.Instance.transform;
-            offset = player.right * 1.8f;
-            lastAppliedPos = player.position + offset;
+            // Round-1 lesson: a sideways offset clips through walls indoors. The twin now replays
+            // your exact path (real ghosts occupy the friend's true position anyway) — walk and it
+            // trails you; stand still and it catches up and overlaps, which is fine for a spike.
+            lastAppliedPos = MonoBehaviourSingleton<PlayerView>.Instance.transform.position;
 
             puppet = Object.Instantiate(
                 AddressableLibrary<AssetLibrary>.Instance.MinigameCharacterView,
                 MonoBehaviourSingleton<RoomContainers>.Instance.Objects);
             puppet.transform.position = lastAppliedPos;
             puppet.Character.transform.position = lastAppliedPos;
+            SpikeUtil.LogSpawn("[StateMirror]", lastAppliedPos);
             puppet.Setup(null, () =>
             {
                 if (puppet == null) return;
                 ready = true;
                 MoonlightTogetherPlugin.Log.LogInfo(
-                    "[StateMirror] Delayed twin ready - it replays you 0.5s late. Walk, sit, fish, ride the broom.");
+                    "[StateMirror] Delayed twin ready - it replays your exact path 0.5s late. Walk, sit, fish, ride the broom.");
             }, setupEntityComponents: false);
         }
 
@@ -106,7 +108,7 @@ namespace MoonlightTogether
             }
             if (!applied) return;
 
-            Vector3 target = toApply.Pos + offset;
+            Vector3 target = toApply.Pos;
             Vector3 move = target - lastAppliedPos;
             puppet.Character.transform.position = target;
             if (move.sqrMagnitude > 0.0001f)
@@ -114,6 +116,12 @@ namespace MoonlightTogether
                 puppet.Character.LookAtDirection(move.normalized, LookAtType.Full);
             }
             lastAppliedPos = target;
+
+            if (Time.time >= nextPositionLog)
+            {
+                nextPositionLog = Time.time + 5f;
+                MoonlightTogetherPlugin.Log.LogInfo($"[StateMirror] Twin at {target}, state '{toApply.State}', speed {toApply.Speed:F1}.");
+            }
 
             var lib = AddressableLibrary<AnimatorParameterLibrary>.Instance;
             puppet.Animator.SetFloat(lib.Speed, toApply.Speed);

@@ -3,27 +3,26 @@
 Manual checklist (PLAN.md §4). Watch `BepInEx\LogOutput.log` — probes log under
 `[GhostSpike]` / `[AppearanceSpike]` / `[LobbyProbe]` / `[StateMirror]`.
 
-**Status: 0a ✅ PASSED · 0b ✅ PASSED (2026-08-30, in-game). 0c (F7) and 0d (F9) are next.**
+**Status: 0a ✅ · 0b ✅ · 0c ~ (guid round-trip ✅, visuals retest) · 0d retest — build 0.1.1
+fixes round 1's invisible spawns (front-of-player + ground-snap + position logging) and the
+form blank-mannequin (human look from persistence while in a form).**
 
-## Spike 0c — mutated-look puppet (F7)
+## Spike 0c — mutated-look puppet (F7) — round 2
 
-Load a save, press **F7**.
+Load a save, press **F7** (puppet now spawns **in front of you**, slightly left).
 
-- [ ] A second character appears to your **left**, facing you, wearing your look **with exactly
-      one item different** (the log names the swap, e.g. `'hair_x' -> 'hair_y'`)
-- [ ] Log shows the wire blob as JSON (`{"items":[...guids...]}`) — note the byte size
-- [ ] Log shows `Re-resolved N/N items` (no drops)
+- [ ] Human form: puppet wears your look with **one visible item different** (log now prefers
+      hair/outfit slots for the swap — round 1 picked makeup, invisible)
 - [ ] **F7 again** despawns it
-- [ ] **Form check:** switch to bat (or cat) form, press F7 — record what the log says about
-      the two BodyView guids, and what the puppet looks like (humanoid in your outfit? bat?
-      broken?). Any outcome is a pass — this is observational, it settles the form question.
+- [ ] **In bat/cat form:** press F7 — puppet should now be your **fully-dressed human self**
+      (round 1's blank mannequin is the bug this build fixes)
 
-## Spike 0d — delayed twin (F9)
+## Spike 0d — delayed twin (F9) — round 2
 
-Load a save, press **F9**, wait for "twin ready", then move around.
+Load a save, press **F9**, wait for "twin ready", then walk around.
 
-- [ ] The twin shadows you ~1.8m to your side, replaying your movement **0.5s late**, with a
-      matching gait speed (walk vs run visible)
+- [ ] The twin replays your **exact path 0.5s behind you** (it overlaps you when you stand
+      still — expected; walk and it trails you), with matching gait speed (walk vs run visible)
 - [ ] It turns to face its movement direction
 - [ ] **Sit** somewhere → twin sits ~0.5s later; stand → twin stands
 - [ ] **Fish** → twin plays a fishing pose; **broom** → twin rides (or log says param MISSING)

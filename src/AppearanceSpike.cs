@@ -48,22 +48,51 @@ namespace MoonlightTogether
                 return;
             }
 
-            // Ground-truth capture: what is actually on screen, already layer-resolved.
+            var persisted = GamePersistence.Instance.EntityCustomizations
+                .FindOrCreate(AddressableLibrary<AssetLibrary>.Instance.PlayerEntity);
+            bool inForm = liveBody.SerializedGuid != persisted.BodyView.SerializedGuid
+                          || liveBody.GetComponentsInChildren<CustomizationTarget>(true)
+                                 .SelectMany(t => t.AppliedCustomizations).Count(i => i != null) < 5;
+            log.LogInfo($"[AppearanceSpike] Live BodyView guid={liveBody.SerializedGuid} " +
+                        $"persisted BodyView guid={persisted.BodyView.SerializedGuid} inForm={inForm}.");
+
+            Transform playerT = player.transform;
+            Vector3 spawnPos = SpikeUtil.GroundSnap(playerT.position + playerT.forward * 2.2f - playerT.right * 1.2f);
+            puppet = Object.Instantiate(
+                AddressableLibrary<AssetLibrary>.Instance.MinigameCharacterView,
+                MonoBehaviourSingleton<RoomContainers>.Instance.Objects);
+            puppet.transform.position = spawnPos;
+            puppet.Character.transform.position = spawnPos;
+            SpikeUtil.LogSpawn("[AppearanceSpike]", spawnPos);
+
+            if (inForm)
+            {
+                // Round-1 finding: the live rig only wears form-layer items while in bat/cat form
+                // (2 VFX items -> blank mannequin). Persistence keeps the full human wardrobe, and
+                // Setup(null,...) runs the layer solver over it — so a ghost of a formed friend
+                // renders as their human self, the intended Phase-1 behavior. True bat/cat ghost
+                // bodies need a BodyView swap (backlogged).
+                log.LogInfo("[AppearanceSpike] You are in a form - rendering your HUMAN look from persistence (solver path, no mutation).");
+                puppet.Setup(null, () =>
+                {
+                    if (puppet == null) return;
+                    puppet.Character.LookAtPosition(playerT.position, LookAtType.Full, instant: true);
+                    log.LogInfo("[AppearanceSpike] Form-mode puppet ready - it should be your fully-dressed human self.");
+                }, setupEntityComponents: false);
+                return;
+            }
+
+            // Human form: ground-truth capture off the live rig, already layer-resolved.
             List<ItemAsset> look = liveBody.GetComponentsInChildren<CustomizationTarget>(true)
                 .SelectMany(t => t.AppliedCustomizations)
                 .Where(i => i != null)
                 .Distinct()
                 .ToList();
 
-            var persisted = GamePersistence.Instance.EntityCustomizations
-                .FindOrCreate(AddressableLibrary<AssetLibrary>.Instance.PlayerEntity);
-            log.LogInfo($"[AppearanceSpike] Live BodyView guid={liveBody.SerializedGuid} " +
-                        $"persisted BodyView guid={persisted.BodyView.SerializedGuid} (differ while in a form).");
-
             // The would-be wire blob: pure GUIDs, nothing else crosses the wire.
             var blob = new StringBuilder("{\"items\":[");
             blob.Append(string.Join(",", look.Select(i => $"\"{i.SerializedGuid}\"")));
-            blob.Append($"],\"bodyView\":\"{liveBody.SerializedGuid}\"}}");
+            blob.Append($"],\"bodyView\":\"{persisted.BodyView.SerializedGuid}\"}}");
             log.LogInfo($"[AppearanceSpike] Wire blob ({blob.Length} bytes, {look.Count} items): {blob}");
 
             MutateOneItem(look);
@@ -75,12 +104,6 @@ namespace MoonlightTogether
                 .ToList();
             log.LogInfo($"[AppearanceSpike] Re-resolved {resolved.Count}/{look.Count} items via Asset.Load.");
 
-            Transform playerT = player.transform;
-            puppet = Object.Instantiate(
-                AddressableLibrary<AssetLibrary>.Instance.MinigameCharacterView,
-                MonoBehaviourSingleton<RoomContainers>.Instance.Objects);
-            puppet.transform.position = playerT.position - playerT.right * 2.5f;
-            puppet.Character.transform.position = puppet.transform.position;
             puppet.SetupWithCustomizations(null, resolved, () =>
             {
                 if (puppet == null) return;
@@ -89,23 +112,36 @@ namespace MoonlightTogether
             }, setupEntityComponents: false);
         }
 
-        /// <summary>Swap one customization for another item with the same slot; drop it if no swap exists.</summary>
+        /// <summary>
+        /// Swap one customization for another item in the same slot, preferring slots you can
+        /// actually see across the room (round-1 picked makeup — invisible at 2m).
+        /// </summary>
         private static void MutateOneItem(List<ItemAsset> look)
         {
             var log = MoonlightTogetherPlugin.Log;
-            for (int i = 0; i < look.Count; i++)
-            {
-                CustomizationItemAddon addon = look[i].CustomizationAddon;
-                if (addon == null || addon.TargetIdentifierAsset == null) continue;
+            string[] preferredSlots = { "Hair", "Top", "Bottom", "Outfit", "Shirt", "Dress", "Shoe" };
 
+            int Rank(ItemAsset item)
+            {
+                string slot = item.CustomizationAddon?.TargetIdentifierAsset?.name ?? "";
+                for (int p = 0; p < preferredSlots.Length; p++)
+                {
+                    if (slot.Contains(preferredSlots[p])) return p;
+                }
+                return preferredSlots.Length;
+            }
+
+            foreach (ItemAsset original in look.Where(i => i.CustomizationAddon?.TargetIdentifierAsset != null).OrderBy(Rank))
+            {
+                CustomizationItemAddon addon = original.CustomizationAddon;
                 ItemAsset replacement = Asset.GetAll<ItemAsset>().FirstOrDefault(candidate =>
-                    candidate != look[i]
+                    candidate != original
                     && candidate.CustomizationAddon != null
                     && candidate.CustomizationAddon.TargetIdentifierAsset == addon.TargetIdentifierAsset);
                 if (replacement != null)
                 {
-                    log.LogInfo($"[AppearanceSpike] Mutation: '{look[i].name}' -> '{replacement.name}' (same slot '{addon.TargetIdentifierAsset.name}').");
-                    look[i] = replacement;
+                    log.LogInfo($"[AppearanceSpike] Mutation: '{original.name}' -> '{replacement.name}' (slot '{addon.TargetIdentifierAsset.name}').");
+                    look[look.IndexOf(original)] = replacement;
                     return;
                 }
             }

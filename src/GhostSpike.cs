@@ -61,8 +61,7 @@ namespace MoonlightTogether
 
             customizationCountAtSpawn = GamePersistence.Instance.EntityCustomizations.Count;
 
-            Transform player = MonoBehaviourSingleton<PlayerView>.Instance.transform;
-            circleCenter = player.position + player.right * 2.5f;
+            circleCenter = SpikeUtil.SpawnPointInFront(2.5f);
             circleAngle = 0f;
 
             puppet = Object.Instantiate(
@@ -71,7 +70,8 @@ namespace MoonlightTogether
             puppet.transform.position = circleCenter + new Vector3(CircleRadius, 0f, 0f);
             puppet.Character.transform.position = puppet.transform.position;
 
-            MoonlightTogetherPlugin.Log.LogInfo("[GhostSpike] Puppet spawned, applying player customizations...");
+            SpikeUtil.LogSpawn("[GhostSpike]", puppet.transform.position);
+            MoonlightTogetherPlugin.Log.LogInfo("[GhostSpike] Applying player customizations...");
             puppet.Setup(null, HandleLookApplied, setupEntityComponents: false);
         }
 
@@ -93,7 +93,7 @@ namespace MoonlightTogether
             Vector3 offset = new Vector3(Mathf.Cos(circleAngle), 0f, Mathf.Sin(circleAngle)) * CircleRadius;
             Vector3 tangent = new Vector3(-Mathf.Sin(circleAngle), 0f, Mathf.Cos(circleAngle));
 
-            puppet.Character.transform.position = circleCenter + offset;
+            puppet.Character.transform.position = SpikeUtil.GroundSnap(circleCenter + offset);
             puppet.Character.LookAtDirection(tangent, LookAtType.Full);
             puppet.Animator.SetFloat(AddressableLibrary<AnimatorParameterLibrary>.Instance.Speed, WalkSpeed);
         }

@@ -3,6 +3,23 @@
 Non-obvious traps. Seeded from workspace-wide modding experience + the 2026-08-30 decompile
 research pass; grows with the project.
 
+## Found in-game (spike round 1, 2026-08-30)
+
+- **Never capture appearance off the live rig while the player is in a form.** In bat/cat form
+  the live body wears only the 2 form-layer VFX items — applying that to the humanoid puppet
+  rig renders a blank mannequin. Persistence keeps the full human wardrobe through form
+  changes; capture from `EntityCustomizationPersistence` (or use the `Setup(null,…)` solver
+  path) and send the form's BodyView guid separately.
+- **`MinigameCharacterView`'s rig is a fixed humanoid** — it cannot render bat/cat bodies.
+  Ghosts of formed friends show their human look in v1; true form ghost bodies need an
+  explicit BodyView instantiation (backlogged).
+- **Sideways same-height spawn offsets read as "the key did nothing".** Puppets ended up
+  inside walls/terrain and users assumed the hotkeys were broken (the log showed every spawn
+  fired). Spawn in front of the player, ground-snap via `AssetLibrary.GroundLayerMask`
+  raycast, and log spawn + player positions every time.
+- **Pick visible slots for appearance tests** — the first mutation picked makeup, invisible
+  at 2m. Prefer Hair/Top/Outfit slots.
+
 ## Found in the decompile (research pass)
 
 - **Never clone the `PlayerView` prefab.** Its `Awake` steals the `MonoBehaviourSingleton`,
