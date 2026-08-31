@@ -45,6 +45,11 @@
       <HintPath>$(MoonlightPeaksManagedPath)\UnityEngine.PhysicsModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- GUI/GUILayout for the FriendPicker invite panel. -->
+    <Reference Include="UnityEngine.IMGUIModule">
+      <HintPath>$(MoonlightPeaksManagedPath)\UnityEngine.IMGUIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <!-- UnityEngine.Animator, driven directly on ghosts (wrapper components disabled). -->
     <Reference Include="UnityEngine.AnimationModule">
       <HintPath>$(MoonlightPeaksManagedPath)\UnityEngine.AnimationModule.dll</HintPath>
