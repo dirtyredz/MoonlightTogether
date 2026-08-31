@@ -24,7 +24,16 @@ needed.
 
 - [x] Two instances + mutual ghosts — **PASSED 2026-08-30, screenshot-confirmed**
 
-## Spike 0f — real Steam session (SteamGhostKey, default F11) — needs a friend
+## Spike 0f — real Steam session — ✅ PASSED 2026-08-31
+
+Cross-machine ghosts confirmed in-game. The road there fixed, in order: overlay dialog never
+hooks BepInEx games (→ in-game FriendPicker sending native Steam invites), invite-accept with
+the game closed launches with `+connect_lobby` instead of a callback (→ launch-arg join),
+and zero on-screen feedback caused players to kill three perfectly handshaken sessions by
+retrying (→ SessionHud status line). Guest UX: session start at the menu auto-loads the most
+recent save.
+
+### original 0f checklist (superseded)
 
 Both players: game running with the mod, full game (not demo), Steam friends.
 

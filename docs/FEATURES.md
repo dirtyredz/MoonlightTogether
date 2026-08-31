@@ -4,8 +4,8 @@ Capability inventory. Status: 🔬 research · 📋 planned · 🚧 building · 
 
 | Feature | Status | Notes |
 |---------|--------|-------|
-| Steam P2P session (invite/join a friend) | 🔬 research | **lobby creation proven** (spike 0a ✅); P2P echo (0f) pending |
-| Ghost players (see friend as live puppet) | 🚧 building | **WORKING over LAN between two instances** (spike 0e ✅, 2026-08-30) |
+| Steam P2P session (invite/join a friend) | ✅ **WORKING cross-machine** | spike 0f PASSED 2026-08-31: friend-picker invite → Steam notification → auto-join → auto-load last save; session HUD |
+| Ghost players (see friend as live puppet) | ✅ **WORKING over real Steam** | confirmed across two PCs, different networks path via Valve relay (0f) |
 | Appearance sync (ghost looks like the friend) | 🚧 building | blob round-trip proven (0c ✅); wiring into the session = Phase 1 |
 | Held-tool display (ghost grips the peer's tool) | ✅ working over LAN | 2026-08-31 — locator found by node name (rig ships it unwired) |
 | Nameplates | ✅ working over LAN | 2026-08-31 |
