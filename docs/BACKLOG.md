@@ -46,12 +46,17 @@ room gating, snapshot-interpolated movement (smooth — the five-cause jitter ar
 see GOTCHAS), harvest replay, peer timeout. Current stable rig recipe: wrappers enabled but
 never `LookAtDirection`; direct rotation writes; damped Speed; idle CrossFade rescue.
 
-## P1 — Phase 1 assembly (after spikes green)
+## P1 — Phase 1 assembly
 
-- [ ] Protocol v0 (binary presence stream + JSON control DTOs, version handshake)
-- [ ] Session lifecycle: join/leave/timeout/host-quit teardown (5s silence → despawn)
-- [ ] GhostManager room-gating + respawn-on-room-switch (DeadReckoning pattern)
-- [ ] Nameplates (world-space, TrackHud style) + connection-status HUD line
+- [x] Protocol v1 (binary presence + appearance + action events, versioned header) — done
+- [x] Nameplates, room gating, peer timeout, interp movement — done, verified over LAN
+- [x] **SteamTransport + lobby invite flow — CODE COMPLETE 2026-08-30**: SteamNetworkingMessages
+      with peer-only session trust; host lobby + overlay invite; invited friend auto-joins;
+      `GhostSession` extracted transport-agnostic. **Untested until spike 0f** (needs a friend)
+- [ ] Version handshake (game build + mod + protocol) in lobby metadata / first packet
+- [ ] Multi-peer session (peer roster; currently first-other-member only)
+- [ ] Session lifecycle edges: host-quit mid-session, Steam offline, reconnection
+- [ ] Complete the animation allowlist (sit/fish/broom verified with reads-back)
 - [ ] Perf pass with 4+ fake ghosts (Addressables churn, spawn staggering, look caching)
 - [ ] Nexus page (nexus-publish skill) with honest expectations copy
 
@@ -60,7 +65,8 @@ never `LookAtDirection`; direct rotation writes; damped Speed; idle CrossFade re
 - [ ] Phase 2: chat bubbles, emote wheel, held-tool display, join/leave toasts, day badge
 - [ ] Phase 3 decision gate: world-snapshot visiting (see PLAN.md — only after 1–2 survive a game patch)
 - [ ] Steam Deck / Proton check for BepInEx + P2P
+- [ ] True form ghost bodies (BodyView swap on the puppet)
 
 ## Known issues
 
-_None yet — no code._
+- Ghost head-look polish removed (no independent head tracking) — deliberate; see GOTCHAS

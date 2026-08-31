@@ -1,0 +1,141 @@
+using Steamworks;
+using UnityEngine;
+
+namespace MoonlightTogether
+{
+    /// <summary>
+    /// The real invite/join flow (spike 0f in-game side; needs two Steam accounts to test):
+    ///
+    /// HOST: press SteamGhostKey → create a friends-only lobby → the Steam overlay's invite
+    /// dialog opens → invite a friend. When they join the lobby, a GhostSession over Steam P2P
+    /// starts automatically.
+    /// FRIEND: accepts the invite from Steam (game already running with the mod) →
+    /// GameLobbyJoinRequested fires → auto-join the lobby → session starts. No key needed.
+    /// Press the key again (either side) to leave.
+    ///
+    /// Single-peer for now: the first other lobby member becomes the session peer.
+    /// </summary>
+    internal sealed class SteamLobby : MonoBehaviour
+    {
+        private GhostSession session;
+        private CSteamID lobby = CSteamID.Nil;
+        private CSteamID sessionPeer = CSteamID.Nil;
+
+        private CallResult<LobbyCreated_t> lobbyCreated;
+        private Callback<GameLobbyJoinRequested_t> joinRequested;
+        private Callback<LobbyEnter_t> lobbyEntered;
+        private Callback<LobbyChatUpdate_t> lobbyChatUpdate;
+        private bool callbacksReady;
+
+        private void Update()
+        {
+            // The joiner path needs callbacks registered before any invite arrives; register as
+            // soon as Steam is up (Callback.Create itself is safe pre-init, but be conservative).
+            if (!callbacksReady && SteamManager.Initialized)
+            {
+                callbacksReady = true;
+                lobbyCreated = CallResult<LobbyCreated_t>.Create(HandleLobbyCreated);
+                joinRequested = Callback<GameLobbyJoinRequested_t>.Create(HandleJoinRequested);
+                lobbyEntered = Callback<LobbyEnter_t>.Create(HandleLobbyEntered);
+                lobbyChatUpdate = Callback<LobbyChatUpdate_t>.Create(HandleLobbyChatUpdate);
+            }
+
+            if (UnityEngine.Input.GetKeyDown(MoonlightTogetherPlugin.SteamGhostKey.Value))
+            {
+                if (session != null || lobby != CSteamID.Nil) Leave();
+                else Host();
+            }
+
+            session?.Update();
+        }
+
+        private void Host()
+        {
+            if (!SteamManager.Initialized)
+            {
+                MoonlightTogetherPlugin.Log.LogWarning("[SteamLobby] Steam not initialized.");
+                return;
+            }
+            MoonlightTogetherPlugin.Log.LogInfo("[SteamLobby] Creating lobby...");
+            lobbyCreated.Set(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, 4));
+        }
+
+        private void HandleLobbyCreated(LobbyCreated_t result, bool ioFailure)
+        {
+            if (ioFailure || result.m_eResult != EResult.k_EResultOK)
+            {
+                MoonlightTogetherPlugin.Log.LogWarning($"[SteamLobby] Lobby creation failed ({result.m_eResult}).");
+                return;
+            }
+            lobby = new CSteamID(result.m_ulSteamIDLobby);
+            SteamMatchmaking.SetLobbyJoinable(lobby, true);
+            MoonlightTogetherPlugin.Log.LogInfo($"[SteamLobby] Lobby {lobby} created - opening the invite overlay. Invite a friend!");
+            SteamFriends.ActivateGameOverlayInviteDialog(lobby);
+        }
+
+        private void HandleJoinRequested(GameLobbyJoinRequested_t request)
+        {
+            MoonlightTogetherPlugin.Log.LogInfo($"[SteamLobby] Invite accepted from {request.m_steamIDFriend} - joining lobby...");
+            SteamMatchmaking.JoinLobby(request.m_steamIDLobby);
+        }
+
+        private void HandleLobbyEntered(LobbyEnter_t entered)
+        {
+            lobby = new CSteamID(entered.m_ulSteamIDLobby);
+            // Joiner side: the host is already in the lobby — start the session with the first
+            // member that isn't us. (Host side starts via LobbyChatUpdate when the friend enters.)
+            CSteamID me = SteamUser.GetSteamID();
+            int members = SteamMatchmaking.GetNumLobbyMembers(lobby);
+            for (int i = 0; i < members; i++)
+            {
+                CSteamID member = SteamMatchmaking.GetLobbyMemberByIndex(lobby, i);
+                if (member != me)
+                {
+                    StartSession(member);
+                    return;
+                }
+            }
+            MoonlightTogetherPlugin.Log.LogInfo("[SteamLobby] Lobby entered - waiting for a friend to join.");
+        }
+
+        private void HandleLobbyChatUpdate(LobbyChatUpdate_t update)
+        {
+            const uint entered = 1; // k_EChatMemberStateChangeEntered
+            if (new CSteamID(update.m_ulSteamIDLobby) != lobby) return;
+
+            var who = new CSteamID(update.m_ulSteamIDUserChanged);
+            if ((update.m_rgfChatMemberStateChange & entered) != 0 && session == null && who != SteamUser.GetSteamID())
+            {
+                StartSession(who);
+            }
+            else if ((update.m_rgfChatMemberStateChange & entered) == 0 && who == sessionPeer)
+            {
+                MoonlightTogetherPlugin.Log.LogInfo("[SteamLobby] Peer left the lobby.");
+                session?.Dispose();
+                session = null;
+                sessionPeer = CSteamID.Nil;
+            }
+        }
+
+        private void StartSession(CSteamID peer)
+        {
+            sessionPeer = peer;
+            session = new GhostSession(new SteamTransport(peer), "[SteamGhost]");
+        }
+
+        private void Leave()
+        {
+            session?.Dispose();
+            session = null;
+            sessionPeer = CSteamID.Nil;
+            if (lobby != CSteamID.Nil)
+            {
+                SteamMatchmaking.LeaveLobby(lobby);
+                lobby = CSteamID.Nil;
+            }
+            MoonlightTogetherPlugin.Log.LogInfo("[SteamLobby] Left the session.");
+        }
+
+        private void OnDestroy() => session?.Dispose();
+    }
+}

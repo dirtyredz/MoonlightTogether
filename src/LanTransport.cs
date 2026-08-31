@@ -38,7 +38,8 @@ namespace MoonlightTogether
             }
         }
 
-        public void Send(byte[] data) => udp.Send(data, data.Length, remote);
+        public void Send(byte[] data, bool reliable) => udp.Send(data, data.Length, remote);
+        // (reliability is moot on loopback UDP — loss is effectively zero)
 
         public void Poll()
         {

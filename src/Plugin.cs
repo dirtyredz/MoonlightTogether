@@ -24,6 +24,7 @@ namespace MoonlightTogether
         internal static ConfigEntry<KeyCode> LobbyProbeKey;
         internal static ConfigEntry<KeyCode> StateMirrorKey;
         internal static ConfigEntry<KeyCode> LanGhostKey;
+        internal static ConfigEntry<KeyCode> SteamGhostKey;
         internal static ConfigEntry<string> DisplayName;
 
         private void Awake()
@@ -45,6 +46,9 @@ namespace MoonlightTogether
             LanGhostKey = Config.Bind(
                 "Spikes", "LanGhostKey", KeyCode.F10,
                 "Toggle the LAN ghost session (spike 0e): two game instances on this PC see each other as ghosts over loopback.");
+            SteamGhostKey = Config.Bind(
+                "Session", "SteamGhostKey", KeyCode.F11,
+                "Host a Steam ghost session: creates a friends-only lobby and opens the invite overlay. Press again to leave. Invited friends join automatically.");
             DisplayName = Config.Bind(
                 "Session", "DisplayName", "Vampire",
                 "Name shown on your ghost's nameplate in your friends' games.");
@@ -61,6 +65,7 @@ namespace MoonlightTogether
             host.AddComponent<LobbyProbe>();
             host.AddComponent<StateMirrorSpike>();
             host.AddComponent<LanGhostSpike>();
+            host.AddComponent<SteamLobby>();
 
             Log.LogInfo($"{PluginName} {PluginVersion} spike build loaded. " +
                 $"Ghost: {GhostKey.Value}, appearance: {AppearanceKey.Value}, lobby probe: {LobbyProbeKey.Value}, " +

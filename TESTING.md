@@ -21,6 +21,17 @@ visually.
 
 - [x] Two instances + mutual ghosts — **PASSED 2026-08-30, screenshot-confirmed**
 
+## Spike 0f — real Steam session (SteamGhostKey, default F11) — needs a friend
+
+Both players: game running with the mod, full game (not demo), Steam friends.
+
+- [ ] HOST presses **SteamGhostKey** → lobby created, Steam overlay invite dialog opens
+- [ ] Host invites the friend from the overlay
+- [ ] FRIEND accepts the invite from Steam (no key needed) → their log shows "joining lobby"
+- [ ] Both see each other's ghost with the correct look + nameplate (same behavior as LAN)
+- [ ] Either side presses the key → clean leave; the other side's ghost despawns in ~3s
+- [ ] Record: NAT traversal (different networks) works without any port forwarding
+
 ### Phase-1 integration round (appearance + rooms + nameplates)
 
 - [ ] **Ghost wears the PEER's look**: pink-hair instance should now see the white-haired
