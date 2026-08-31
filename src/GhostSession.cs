@@ -131,6 +131,10 @@ namespace MoonlightTogether
             SerializedGuid held = grabbed != null ? grabbed.SerializedGuid : default;
             if (held != lastSentHeld || Time.time >= nextHeldResend)
             {
+                if (held != lastSentHeld)
+                {
+                    MoonlightTogetherPlugin.Log.LogInfo($"{tag} Sending held item: {(grabbed != null ? grabbed.name : "(empty)")}.");
+                }
                 lastSentHeld = held;
                 nextHeldResend = Time.time + AppearanceInterval;
                 transport.Send(Protocol.EncodeHeldItem(held), reliable: true);
@@ -321,23 +325,50 @@ namespace MoonlightTogether
             if (peerHeldGuid == appliedHeldGuid) return;
             ClearHeldItem();
             appliedHeldGuid = peerHeldGuid;
-            if (peerHeldGuid.IsEmpty) return;
+            if (peerHeldGuid.IsEmpty)
+            {
+                MoonlightTogetherPlugin.Log.LogInfo($"{tag} Peer emptied their hands.");
+                return;
+            }
 
             ItemAsset item = Asset.Load<ItemAsset>(peerHeldGuid);
-            CommonBodyViewLocators locators = ghost.Animator.BodyViewAsset != null
-                ? ghost.Animator.BodyViewAsset.Locators : null;
-            if (item == null || locators == null || locators.ItemGrabLocator == null) return; // version drift / rig oddity: skip
+            if (item == null)
+            {
+                MoonlightTogetherPlugin.Log.LogWarning($"{tag} Held item guid {peerHeldGuid} did not resolve (version drift?).");
+                return;
+            }
+
+            // The rig INSTANCE under the ghost — never the animator wrapper's serialized
+            // reference, which can point at the prefab asset (a tool parented to a prefab
+            // transform renders nowhere).
+            BodyViewAsset rig = ghost.GetComponentInChildren<BodyViewAsset>(true);
+            Transform locator = rig != null && rig.Locators != null ? rig.Locators.ItemGrabLocator : null;
+            if (locator == null)
+            {
+                MoonlightTogetherPlugin.Log.LogWarning($"{tag} Ghost rig has no ItemGrabLocator (rig={(rig != null ? rig.name : "null")}).");
+                return;
+            }
+            if (!locator.IsChildOf(ghost.transform))
+            {
+                MoonlightTogetherPlugin.Log.LogWarning($"{tag} ItemGrabLocator is NOT under the ghost instance - refusing to attach there.");
+                return;
+            }
 
             appliedHeldItem = item;
-            Transform locator = locators.ItemGrabLocator;
             MinigameCharacterView owner = ghost;
             heldHandle = AddressableFactory.InstantiateItemViewTracked(item, locator, ItemEntryType.Normal,
                 useFallbackItemView: false, view =>
                 {
-                    if (ghost != owner || view == null) return; // ghost rebuilt while the visual loaded
+                    if (ghost != owner || view == null)
+                    {
+                        MoonlightTogetherPlugin.Log.LogWarning($"{tag} Held-item visual loaded but the ghost was rebuilt - dropped.");
+                        return;
+                    }
                     GhostHeldItem.Attach(view, locator);
                     ghostAnim?.SetBool(item.HoldAnimationParameter, true);
+                    MoonlightTogetherPlugin.Log.LogInfo($"{tag} Ghost now holds '{item.name}' (locator {locator.name} at {locator.position}).");
                 });
+            MoonlightTogetherPlugin.Log.LogInfo($"{tag} Held-item visual loading: '{item.name}'...");
         }
 
         private void ClearHeldItem()
