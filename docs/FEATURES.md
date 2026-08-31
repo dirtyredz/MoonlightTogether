@@ -7,7 +7,7 @@ Capability inventory. Status: 🔬 research · 📋 planned · 🚧 building · 
 | Steam P2P session (invite/join a friend) | 🔬 research | **lobby creation proven** (spike 0a ✅); P2P echo (0f) pending |
 | Ghost players (see friend as live puppet) | 🚧 building | **WORKING over LAN between two instances** (spike 0e ✅, 2026-08-30) |
 | Appearance sync (ghost looks like the friend) | 🚧 building | blob round-trip proven (0c ✅); wiring into the session = Phase 1 |
-| Held-tool display (ghost grips the peer's tool) | 🚧 building | round-1 silent failure; instrumented fix in retest |
+| Held-tool display (ghost grips the peer's tool) | ✅ working over LAN | 2026-08-31 — locator found by node name (rig ships it unwired) |
 | Nameplates | ✅ working over LAN | 2026-08-31 |
 | Form mirroring (bat/cat forms on ghosts) | 📋 planned | ghosts of formed friends show their human look (by design, v1) |
 | Chat bubbles / emotes | 📋 planned | Phase 2 — game's PlayEmote makes replay nearly free |

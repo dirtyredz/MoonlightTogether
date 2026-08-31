@@ -20,6 +20,11 @@ research pass; grows with the project.
   `CrossFade(idleHash, 0.25f)` whenever the peer has been stopped >0.45s and the ghost is
   stuck outside idle. Keep the asymmetric Speed damping anyway (fast attack ~0.08s, slow
   release ~0.3s) for clean blend transitions.
+- **The minigame puppet rig ships `BodyViewAsset.Locators` UNWIRED** (puppets never hold items
+  in the minigames) — but the skeleton is shared with the player rig, so the locator NODES
+  exist by name. Find the grab point by transform name (`ItemGrabLocator`), not through the
+  Locators component, and retry ~1/s because the async customizer may still be building the
+  body on first attempt.
 - **Damp every animator float you replay from the network.** The sender's rig feeds `Speed` a
   per-frame smooth value; applying 20Hz packet values raw makes the walk/idle blend pop —
   visible as a head bob on every start, stop, and turn. Use

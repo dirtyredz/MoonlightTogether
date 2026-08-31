@@ -32,16 +32,11 @@ Both players: game running with the mod, full game (not demo), Steam friends.
 - [ ] Either side presses the key → clean leave; the other side's ghost despawns in ~3s
 - [ ] Record: NAT traversal (different networks) works without any port forwarding
 
-### Held-tool round — retest (round 1 FAILED silently; fix + full logging deployed)
+### Held-tool round — ✅ PASSED 2026-08-31 (round 3)
 
-Round 1: transport fix ✅ (ghosts/looks/nameplates back), but the ghost did NOT hold the
-peer's tool — the failure was silent. Round 2 build fetches the rig instance for the grab
-locator and logs every branch (`Sending held item` / `Held-item visual loading` /
-`Ghost now holds` / warnings).
-
-- [ ] Grab a tool in one instance → other's log shows the send + apply chain → ghost holds it
-- [ ] Stow → hands empty; swap tools → follows without orphans
-- [ ] If it still fails, the log now names the exact branch — paste it
+Ghost holds the peer's tool (`Ghost now holds 'Item_Tool_Shovel1_Rusty'`); locator found by
+node name — the puppet rig ships its Locators component unwired (see GOTCHAS). Round 1 also
+verified the transport fix + refactor (ghosts/looks/nameplates back).
 
 ### Phase-1 integration round (appearance + rooms + nameplates)
 
