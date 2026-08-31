@@ -61,6 +61,23 @@ namespace MoonlightTogether
             }
             if (autoVisitQueued && GhostSession.Active == null) autoVisitQueued = false; // session died first
 
+            // Host dropped while we're standing in their borrowed world: never leave the guest
+            // stranded there — run the go-home flow automatically (exit → menu → own save).
+            if (VisitGuard.IsVisiting && stage == Stage.Idle && GhostSession.Active == null)
+            {
+                MoonlightTogetherPlugin.Log.LogInfo("[Visit] Session ended while visiting - taking you home.");
+                if (!homeGuid.IsEmpty)
+                {
+                    pendingLoadGuid = homeGuid;
+                    stage = Stage.WaitingForMenu;
+                }
+                else
+                {
+                    VisitGuard.VisitGuid = default; // no known home (restart mid-visit) - menu it is
+                }
+                EventBus.OnExitGameRequest.Dispatch();
+            }
+
             if (stage == Stage.AwaitingBlob && Time.time >= requestTimeoutAt)
             {
                 stage = Stage.Idle;
