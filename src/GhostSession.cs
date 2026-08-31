@@ -51,6 +51,12 @@ namespace MoonlightTogether
         /// <summary>World requests must wait for this — the host drops pre-handshake requests.</summary>
         internal bool HandshakeOk => helloOk;
 
+        /// <summary>A live peer is never silent: Hellos flow every 2s even at menus. 8s of
+        /// nothing means they quit/crashed — the visit kick keys off this (LAN has no lobby
+        /// callback to announce a departure).</summary>
+        internal bool PeerAlive => Time.time - lastAnyMessageAt < 8f;
+        private float lastAnyMessageAt;
+
         // World-snapshot channel, surfaced for WorldVisit.
         public event Action OnWorldRequested
         {
@@ -70,6 +76,7 @@ namespace MoonlightTogether
             puppet = new GhostPuppet(tag);
             worldTransfer = new WorldTransfer(transport.Send, tag);
             transport.OnMessage += HandleMessage;
+            lastAnyMessageAt = Time.time; // grace until the first packet
             Active = this;
             MoonlightTogetherPlugin.Log.LogInfo($"{tag} Session started ({transport.Describe()}).");
         }
@@ -199,6 +206,8 @@ namespace MoonlightTogether
 
         private void HandleMessage(byte[] data)
         {
+            if (Protocol.Classify(data) != null) lastAnyMessageAt = Time.time;
+
             if (Protocol.TryDecodePresence(data, out Protocol.Presence p))
             {
                 target = p;

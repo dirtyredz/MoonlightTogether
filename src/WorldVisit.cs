@@ -20,7 +20,11 @@ namespace MoonlightTogether
     /// </summary>
     internal sealed class WorldVisit : MonoBehaviour
     {
+        internal static WorldVisit Instance;
+
         private enum Stage { Idle, AwaitingBlob, WaitingForMenu, MenuNotice }
+
+        private void Awake() => Instance = this;
 
         private Stage stage = Stage.Idle;
         private static bool autoVisitQueued;
@@ -84,10 +88,14 @@ namespace MoonlightTogether
             }
 
             // Host dropped while we're standing in their borrowed world: exit to the MAIN MENU
-            // with a notice (the manual visit key remains the way to go home to your own save).
-            if (VisitGuard.IsVisiting && stage == Stage.Idle && GhostSession.Active == null)
+            // with a notice. Keyed on peer SILENCE, not session teardown — Hellos flow every 2s
+            // from a live peer, and LAN has no lobby callback to announce a departure.
+            if (VisitGuard.IsVisiting && stage == Stage.Idle
+                && (GhostSession.Active == null || !GhostSession.Active.PeerAlive))
             {
                 MoonlightTogetherPlugin.Log.LogInfo("[Visit] Host disconnected - returning to the main menu.");
+                SteamLobby.Instance?.StopSession();
+                LanGhostSpike.Instance?.StopSession();
                 stage = Stage.MenuNotice;
                 nextMenuPoll = 0f;
                 EventBus.OnExitGameRequest.Dispatch();
@@ -141,13 +149,7 @@ namespace MoonlightTogether
             var log = MoonlightTogetherPlugin.Log;
             if (VisitGuard.IsVisiting)
             {
-                // The game's own quit UI can be gated inside a borrowed world (quit flow is
-                // coffin-centric) — the mod provides the way home itself.
-                if (stage != Stage.Idle) return;
-                log.LogInfo("[Visit] Going home...");
-                pendingLoadGuid = homeGuid;
-                stage = Stage.WaitingForMenu;
-                EventBus.OnExitGameRequest.Dispatch();
+                GoHome();
                 return;
             }
             if (GhostSession.Active == null)
@@ -195,6 +197,17 @@ namespace MoonlightTogether
             GhostSession.Active.RequestWorld();
             MoonlightTogetherPlugin.Log.LogInfo(
                 $"[Visit] Seamless join: traveling to the host's world as '{newest.PlayerName}' (look read from your save file).");
+        }
+
+        /// <summary>Leave the borrowed world back to your own save (the game's own quit UI can
+        /// be gated inside a borrowed world — the mod provides the way home itself).</summary>
+        internal void GoHome()
+        {
+            if (!VisitGuard.IsVisiting || stage != Stage.Idle) return;
+            MoonlightTogetherPlugin.Log.LogInfo("[Visit] Going home...");
+            pendingLoadGuid = homeGuid;
+            stage = Stage.WaitingForMenu;
+            EventBus.OnExitGameRequest.Dispatch();
         }
 
         private void ResubscribeIfSessionChanged()

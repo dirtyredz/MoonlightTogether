@@ -137,13 +137,18 @@ namespace MoonlightTogether
 
         private void DrawConfirmStop()
         {
+            bool visiting = VisitGuard.IsVisiting;
             GUILayout.Space(24);
-            GUILayout.Label("Stop hosting and end the session?", new GUIStyle(GUI.skin.label) { fontSize = 16 });
-            GUILayout.Label("Your friend's ghost will disappear from your world and yours from theirs.");
+            GUILayout.Label(visiting ? "Leave your friend's world?" : "End the session?",
+                new GUIStyle(GUI.skin.label) { fontSize = 16 });
+            GUILayout.Label(visiting
+                ? "You'll return to your own save. Nothing you did here is kept."
+                : "Your friend's ghost will disappear from your world and yours from theirs.");
             GUILayout.FlexibleSpace();
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Yes, stop"))
+            if (GUILayout.Button(visiting ? "Yes, go home" : "Yes, end it"))
             {
+                if (visiting) WorldVisit.Instance?.GoHome(); // before session stop, so this reads as a voluntary leave
                 if (SteamLobby.Instance != null && SteamLobby.Instance.IsActive) SteamLobby.Instance.StopSession();
                 else LanGhostSpike.Instance?.StopSession();
                 view = View.Hidden;
