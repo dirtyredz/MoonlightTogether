@@ -5,6 +5,11 @@ research pass; grows with the project.
 
 ## Found in-game (spike rounds 1–2, 2026-08-30)
 
+- **`MinigameCharacterAnimator` also runs its own head-look math** (weight ramp in `Update`,
+  head-bone slerp in `LateUpdate`) — even unused it grabs a frame of influence during body
+  turns and bobs the head. For network ghosts disable BOTH wrapper components
+  (`Character` and `Animator`), keep the inner `UnityEngine.Animator`
+  (`GetComponentInChildren<Animator>`), and set params on it directly.
 - **Never drive a network ghost's facing through `MinigameCharacter.LookAtDirection`.** It is a
   smoothing system: each call re-reads the head bone and chases the target with its own
   turn-speed assets → the ghost's head turns at the wrong rate vs the sender; and its body-turn

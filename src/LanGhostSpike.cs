@@ -20,6 +20,8 @@ namespace MoonlightTogether
 
         private ITransport transport;
         private MinigameCharacterView ghost;
+        private Animator ghostAnim; // the inner Unity Animator, driven directly (see spawn)
+        private float ghostYaw;
         private bool ghostReady;
         private string appliedLookKey;
 
@@ -123,9 +125,9 @@ namespace MoonlightTogether
                 }
             }
             else if (Protocol.TryDecodeAction(data, out Protocol.ActionId action)
-                     && ghostReady && action == Protocol.ActionId.Harvest)
+                     && ghostReady && ghostAnim != null && action == Protocol.ActionId.Harvest)
             {
-                ghost.Animator.SetTrigger(AddressableLibrary<AnimatorParameterLibrary>.Instance.Harvest);
+                ghostAnim.SetTrigger(AddressableLibrary<AnimatorParameterLibrary>.Instance.Harvest);
             }
         }
 
@@ -171,12 +173,16 @@ namespace MoonlightTogether
                     MonoBehaviourSingleton<RoomContainers>.Instance.Objects);
                 ghost.transform.position = target.Pos;
                 ghost.Character.transform.position = target.Pos;
-                // Do NOT use MinigameCharacter's look system for network ghosts: its per-frame
-                // smoothing desyncs the head from the body and its up-alignment math can spin
-                // the rig 360 under a rotated room container (docs/GOTCHAS.md). We rotate the
-                // transform ourselves; the peer's true turn speed is already in the yaw stream.
+                // Do NOT use the puppet's look/turn machinery for network ghosts: MinigameCharacter's
+                // smoothing desyncs the head and can spin the rig; MinigameCharacterAnimator's own
+                // Update/LateUpdate head-look math causes a brief head bob during turns. Disable
+                // both, keep the inner Unity Animator, and drive everything directly
+                // (docs/GOTCHAS.md). The peer's true turn speed is already in the yaw stream.
                 ghost.Character.ClearLookAt();
                 ghost.Character.enabled = false;
+                ghostAnim = ghost.GetComponentInChildren<Animator>(true);
+                ghost.Animator.enabled = false;
+                ghostYaw = target.Yaw;
 
                 MinigameCharacterView spawned = ghost; // callback guard: ghost may be replaced
                 void OnReady()
@@ -217,15 +223,16 @@ namespace MoonlightTogether
             ghost.Character.transform.position = Vector3.Distance(current, target.Pos) > 8f
                 ? target.Pos
                 : Vector3.Lerp(current, target.Pos, 12f * Time.deltaTime);
-            ghost.Character.transform.rotation = Quaternion.RotateTowards(
-                ghost.Character.transform.rotation, Quaternion.Euler(0f, target.Yaw, 0f), 540f * Time.deltaTime);
+            ghostYaw = Mathf.MoveTowardsAngle(ghostYaw, target.Yaw, 540f * Time.deltaTime);
+            ghost.Character.transform.rotation = Quaternion.Euler(0f, ghostYaw, 0f);
 
+            if (ghostAnim == null) return;
             var lib = AddressableLibrary<AnimatorParameterLibrary>.Instance;
-            ghost.Animator.SetFloat(lib.Speed, target.Speed);
-            ghost.Animator.SetBool(lib.IsSitting, (target.Flags & Protocol.StateFlags.Sitting) != 0);
-            ghost.Animator.SetBool(lib.IsFishing, (target.Flags & Protocol.StateFlags.Fishing) != 0);
-            ghost.Animator.SetBool(lib.IsBroomRiding, (target.Flags & Protocol.StateFlags.BroomRiding) != 0);
-            ghost.Animator.SetBool(lib.IsEating, (target.Flags & Protocol.StateFlags.Eating) != 0);
+            ghostAnim.SetFloat(lib.Speed, target.Speed);
+            ghostAnim.SetBool(lib.IsSitting, (target.Flags & Protocol.StateFlags.Sitting) != 0);
+            ghostAnim.SetBool(lib.IsFishing, (target.Flags & Protocol.StateFlags.Fishing) != 0);
+            ghostAnim.SetBool(lib.IsBroomRiding, (target.Flags & Protocol.StateFlags.BroomRiding) != 0);
+            ghostAnim.SetBool(lib.IsEating, (target.Flags & Protocol.StateFlags.Eating) != 0);
 
             if (Time.time >= nextStatusLog)
             {
@@ -239,6 +246,7 @@ namespace MoonlightTogether
         {
             if (ghost != null) Object.Destroy(ghost.gameObject);
             ghost = null;
+            ghostAnim = null;
             ghostReady = false;
             appliedLookKey = null;
             if (!keepPeer)
