@@ -25,6 +25,8 @@ namespace MoonlightTogether
         private Stage stage = Stage.Idle;
         private GhostSession subscribed;
         private SerializedGuid visitGuid;
+        private SerializedGuid homeGuid;
+        private SerializedGuid pendingLoadGuid;
         private float nextMenuPoll;
         private float requestTimeoutAt;
         private bool cleanupDone;
@@ -55,7 +57,13 @@ namespace MoonlightTogether
             var log = MoonlightTogetherPlugin.Log;
             if (VisitGuard.IsVisiting)
             {
-                log.LogInfo("[Visit] You are visiting - to go home, quit to the menu and load your own save.");
+                // The game's own quit UI can be gated inside a borrowed world (quit flow is
+                // coffin-centric) — the mod provides the way home itself.
+                if (stage != Stage.Idle) return;
+                log.LogInfo("[Visit] Going home...");
+                pendingLoadGuid = homeGuid;
+                stage = Stage.WaitingForMenu;
+                EventBus.OnExitGameRequest.Dispatch();
                 return;
             }
             if (GhostSession.Active == null)
@@ -147,11 +155,13 @@ namespace MoonlightTogether
             // Fresh slot GUID: never the peer's (same-machine testing shares one save library).
             visited.Guid = SerializedGuid.NewGuid();
             visitGuid = visited.Guid;
+            homeGuid = GamePersistence.Instance.Guid; // the way back
             PersistenceService.Instance.SaveGamePersistenceAsync(visited, visited.CreateMetaData()).GetAwaiter().GetResult();
             RememberForCleanup(visitGuid);
             VisitGuard.VisitGuid = visitGuid;
 
-            log.LogInfo($"[Visit] Borrowed world staged as slot {visitGuid} - leaving your world (it saves normally)...");
+            log.LogInfo($"[Visit] Borrowed world staged as slot {visitGuid} - leaving your world (it saves normally). Press the visit key again anytime to go home.");
+            pendingLoadGuid = visitGuid;
             stage = Stage.WaitingForMenu;
             EventBus.OnExitGameRequest.Dispatch();
         }
@@ -162,10 +172,27 @@ namespace MoonlightTogether
             if (app == null) return;
             if (app.CurrentState is AppMenuStateMachine menu)
             {
+                bool goingHome = pendingLoadGuid == homeGuid && !homeGuid.IsEmpty && pendingLoadGuid != visitGuid;
                 stage = Stage.LoadRequested;
-                MoonlightTogetherPlugin.Log.LogInfo("[Visit] At the menu - loading the borrowed world...");
-                menu.LoadGame(visitGuid);
-                stage = Stage.Idle; // the visit itself is now just "a world is loaded" + VisitGuard
+                MoonlightTogetherPlugin.Log.LogInfo(goingHome
+                    ? "[Visit] At the menu - loading your own world..."
+                    : "[Visit] At the menu - loading the borrowed world...");
+                menu.LoadGame(pendingLoadGuid);
+                stage = Stage.Idle; // from here it's just "a world is loaded" + VisitGuard
+
+                if (goingHome)
+                {
+                    VisitGuard.VisitGuid = default;
+                    try
+                    {
+                        PersistenceService.Instance.DeleteGamePersistenceAsync(visitGuid).GetAwaiter().GetResult();
+                        MoonlightTogetherPlugin.Log.LogInfo($"[Visit] Borrowed slot {visitGuid} deleted.");
+                    }
+                    catch (Exception)
+                    {
+                        // still on the next-launch cleanup list
+                    }
+                }
             }
         }
 
