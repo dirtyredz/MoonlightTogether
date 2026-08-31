@@ -179,6 +179,10 @@ namespace MoonlightTogether
 
         private void ShowOurs(string header, params GenericPopupListWidget.ItemData[] items)
         {
+            // The screen only rebuilds its button list on a hidden->shown transition (Show on
+            // an already-showing popup swaps the header but keeps the OLD buttons) — hide
+            // first, like the game's own chained popups do.
+            if (popupOurs && Popup.IsShowing) Popup.Hide();
             popupOurs = true;
             Popup.Show(header, items);
         }
