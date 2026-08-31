@@ -28,6 +28,8 @@ namespace MoonlightTogether
         private Callback<LobbyChatUpdate_t> lobbyChatUpdate;
         private bool callbacksReady;
         private bool launchArgsChecked;
+        private bool autoLoadPending;
+        private float nextAutoLoadPoll;
 
         private void Update()
         {
@@ -68,7 +70,41 @@ namespace MoonlightTogether
                 else Host();
             }
 
+            // Menu takeover: a session started while no save is loaded (launched via invite, or
+            // accepted one from the main menu) — load the player's most recent save for them so
+            // joining feels like joining, not like navigating their own save list.
+            if (autoLoadPending && Time.time >= nextAutoLoadPoll)
+            {
+                nextAutoLoadPoll = Time.time + 0.5f;
+                TryAutoLoadLastSave();
+            }
+
             session?.Update();
+        }
+
+        private void TryAutoLoadLastSave()
+        {
+            if (GamePersistence.Instance != null) { autoLoadPending = false; return; } // already in-world
+            var app = FindObjectOfType<AppStateMachine>();
+            if (app == null || !(app.CurrentState is AppMenuStateMachine menu)) return;
+            if (PersistenceService.GameMetaPersistences.Count == 0) return; // list still loading
+
+            GameMetaPersistence newest = null;
+            foreach (GameMetaPersistence meta in PersistenceService.GameMetaPersistences)
+            {
+                // ISO-8601 "O" timestamps compare ordinally as chronologically.
+                if (meta != null && (newest == null
+                    || string.CompareOrdinal(meta.TimeLastPlayed, newest.TimeLastPlayed) > 0))
+                {
+                    newest = meta;
+                }
+            }
+            if (newest == null) return;
+
+            autoLoadPending = false;
+            MoonlightTogetherPlugin.Log.LogInfo(
+                $"[SteamLobby] Joining session - auto-loading your last save ('{newest.PlayerName}').");
+            menu.LoadGame(newest.Guid);
         }
 
         private void Host()
@@ -167,10 +203,12 @@ namespace MoonlightTogether
             sessionPeer = peer;
             FriendPicker.Instance?.Hide();
             session = new GhostSession(new SteamTransport(peer), "[SteamGhost]");
+            if (GamePersistence.Instance == null) autoLoadPending = true; // menu takeover
         }
 
         private void Leave()
         {
+            autoLoadPending = false;
             FriendPicker.Instance?.Hide();
             session?.Dispose();
             session = null;
