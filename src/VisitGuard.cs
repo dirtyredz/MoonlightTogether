@@ -1,18 +1,26 @@
+using System;
+using System.Collections.Generic;
 using HarmonyLib;
+using UnityEngine;
 
 namespace MoonlightTogether
 {
     /// <summary>
     /// Save-safety for visits (PLAN.md decision 6 / Elden Ring Seamless rule): while a borrowed
     /// world is loaded, the game must NEVER save it — not autosave, not quit-save, not the
-    /// story-driven force-save. The borrowed copy already lives under a fresh GUID so a bug
-    /// here can't touch a real save, but the guard keeps the copy pristine too.
+    /// story-driven force-save. The borrowed copy lives only in RAM under a fresh GUID so a bug
+    /// here can't touch a real save, but the guard keeps the copy pristine too. This file also
+    /// owns the rest of the save-safety housekeeping around visits: the Continue-pointer repair
+    /// and the legacy on-disk slot sweep (WorldVisit drives WHEN, this owns WHAT).
     /// </summary>
     [HarmonyPatch]
     internal static class VisitGuard
     {
-        /// <summary>The save-slot GUID of the currently loaded borrowed world (default = none).</summary>
-        internal static SerializedGuid VisitGuid;
+        /// <summary>The sentinel GUID of the staged/loaded borrowed world (default = none).
+        /// DERIVED from the RAM copy — the guard and the loader can never disagree about
+        /// whether a visit exists; dropping BorrowedWorld clears this too.</summary>
+        internal static SerializedGuid VisitGuid
+            => BorrowedWorldLoader.BorrowedWorld?.Guid ?? default;
 
         internal static bool IsVisiting
             => !VisitGuid.IsEmpty
@@ -26,6 +34,65 @@ namespace MoonlightTogether
             if (!IsVisiting) return true;
             MoonlightTogetherPlugin.Log.LogInfo("[Visit] Save suppressed - visiting a borrowed world.");
             return false;
+        }
+
+        /// <summary>
+        /// The game stamps "last played save" into its global file when the borrowed world
+        /// loads. Left alone, the menu's Continue button would later chase a save that only
+        /// ever existed in memory (worst case starting a brand-new game under that guid).
+        /// While visiting, point it back at the player's own save.
+        /// </summary>
+        internal static void RepairLastPlayedPointer(SerializedGuid homeGuid)
+        {
+            if (!IsVisiting || homeGuid.IsEmpty) return;
+            var global = GlobalPersistence.Instance;
+            if (global == null || global.LastPlayedGameSave != VisitGuid) return;
+            global.LastPlayedGameSave = homeGuid;
+            PersistenceService.Instance?.SaveGlobalPersistenceAsync(global).GetAwaiter().GetResult();
+            MoonlightTogetherPlugin.Log.LogInfo("[Visit] Continue-button pointer repaired to your own save.");
+        }
+
+        private static float nextCleanupSweep;
+
+        /// <summary>
+        /// LEGACY sweep: builds before 0.1.14 wrote borrowed worlds to real save slots and
+        /// queued them in the VisitCleanupList config entry for deletion; some may still linger
+        /// on disk (one did). Borrowed worlds are RAM-only now, so nothing new ever enters the
+        /// list — this just drains what old builds left behind. Never sweeps mid-flow
+        /// (visitFlowIdle guard) out of caution.
+        /// </summary>
+        internal static void RunLegacyCleanupSweep(bool visitFlowIdle)
+        {
+            if (Time.time < nextCleanupSweep) return;
+            nextCleanupSweep = Time.time + 5f;
+
+            if (!visitFlowIdle) return;
+            string list = MoonlightTogetherPlugin.VisitCleanupList.Value;
+            if (string.IsNullOrEmpty(list)) return;
+            if (PersistenceService.Instance == null) return; // services not up yet
+
+            var keep = new List<string>();
+            foreach (string s in list.Split(';'))
+            {
+                SerializedGuid guid = SerializedGuid.FromString(s);
+                if (guid.IsEmpty) continue;
+                if (GamePersistence.Instance != null && GamePersistence.Instance.Guid == guid)
+                {
+                    keep.Add(s); // currently loaded (session restored mid-visit?) - try next launch
+                    continue;
+                }
+                try
+                {
+                    PersistenceService.Instance.DeleteGamePersistenceAsync(guid).GetAwaiter().GetResult();
+                    MoonlightTogetherPlugin.Log.LogInfo($"[Visit] Cleaned up borrowed slot {guid}.");
+                }
+                catch (Exception e)
+                {
+                    MoonlightTogetherPlugin.Log.LogWarning($"[Visit] Could not clean borrowed slot {guid}: {e.Message}");
+                    keep.Add(s);
+                }
+            }
+            MoonlightTogetherPlugin.VisitCleanupList.Value = string.Join(";", keep);
         }
     }
 }

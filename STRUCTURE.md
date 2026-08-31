@@ -19,20 +19,24 @@ deferral, see Structural debt below)
 | `src/LanTransport.cs` | Loopback UDP impl with port auto-pairing (solo dev) |
 | `src/SteamTransport.cs` | SteamNetworkingMessages impl: SDR relay P2P, peer-only trust |
 | `src/SteamLobby.cs` | Invite/join flow: host lobby + overlay invite; friends auto-join |
+| `src/LanGhostSpike.cs` | DevMode LAN session driver: loopback two-instance sessions mirroring the Steam join flow |
+| `src/SessionDrivers.cs` | Facade over the session drivers (Steam + LAN): any-active / stop-all |
 | `src/GhostSession.cs` | One peer session: handshake, presence sampling/routing, ghost lifecycle decisions |
 | `src/GhostPuppet.cs` | Ghost rendering: spawn, interpolation, animation (damping + idle rescue), held-item, nameplate |
 | `src/WorldTransfer.cs` | Chunked snapshot channel: backpressure-paced send + indexed reassembly |
 | `src/GhostHeldItem.cs` | Grip-follower + the grab-locator cascade (rig ships its Locators unwired) |
 | `src/WorldVisit.cs` | Phase 3 visiting: request/serve snapshots, identity graft (live or from save file), go-home, host-drop kick |
+| `src/BorrowedWorldLoader.cs` | Harmony load-intercept: serves the borrowed world from RAM (never the save library) |
 | `src/ConnectPanel.cs` | Play Together menu: Steam spinner, friends list invites, stop-hosting confirm |
 | `src/PauseMenuButton.cs` | Native-cloned pause-menu button opening the ConnectPanel |
 | `src/GameWidgets.cs` | Mod Nook-pattern button cloning (shared-pattern port) |
 | `src/SessionHud.cs` | Top-left session status line + modal notices |
-| `src/VisitGuard.cs` | Harmony save-suppression while a borrowed world is loaded (save-safety) |
+| `src/VisitGuard.cs` | Visit save-safety: Harmony save-suppression, Continue-pointer repair, legacy slot sweep |
 | `src/VisitDiagnostics.cs` | Harmony traces on the quit/popup chain (kept as operational diagnostics) |
 | `src/GhostNameplate.cs` | World-space TMP name label, camera-billboarded |
 | `src/AppearanceSync.cs` | Look capture (form-safe, cached-human) + guid resolution |
-| `src/SpikeUtil.cs` | Shared helpers: player body transform, ground snap, state path |
+| `src/SpikeUtil.cs` | Shared world-space helpers: player body transform, ground snap, state path |
+| `src/MenuLoad.cs` | Menu-side load queries for the join flows: main-menu check, newest-save lookup (DevGuestSave pin) |
 | `src/GhostSpike.cs` | Spike 0b ✅ (offline circle puppet, kept as smoke test) |
 | `src/AppearanceSpike.cs` | Spike 0c ✅ (guid round-trip, kept as smoke test) |
 | `src/LobbyProbe.cs` | Spike 0a ✅ (lobby probe, kept as smoke test) |

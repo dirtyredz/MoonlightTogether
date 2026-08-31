@@ -56,12 +56,11 @@ namespace MoonlightTogether
         private float nextMenuPoll;
         private float requestTimeoutAt;
         private float nextRequestRetry;
-        private float nextCleanupSweep;
 
         private void Update()
         {
-            RunCleanupSweep();
-            RepairLastPlayedPointer();
+            VisitGuard.RunLegacyCleanupSweep(stage == Stage.Idle);
+            VisitGuard.RepairLastPlayedPointer(homeGuid);
             ResubscribeIfSessionChanged();
 
             if (UnityEngine.Input.GetKeyDown(MoonlightTogetherPlugin.VisitKey.Value)) HandleVisitKey();
@@ -96,8 +95,7 @@ namespace MoonlightTogether
                 && (GhostSession.Active == null || !GhostSession.Active.PeerAlive))
             {
                 MoonlightTogetherPlugin.Log.LogInfo("[Visit] Host disconnected - returning to the main menu.");
-                SteamLobby.Instance?.StopSession();
-                LanGhostSpike.Instance?.StopSession();
+                SessionDrivers.StopAll();
                 stage = Stage.MenuNotice;
                 nextMenuPoll = 0f;
                 EventBus.OnExitGameRequest.Dispatch();
@@ -106,11 +104,9 @@ namespace MoonlightTogether
             if (stage == Stage.MenuNotice && Time.time >= nextMenuPoll)
             {
                 nextMenuPoll = Time.time + 0.5f;
-                var app = FindObjectOfType<AppStateMachine>();
-                if (app != null && app.CurrentState is AppMenuStateMachine)
+                if (MenuLoad.TryGetMainMenu(out _))
                 {
-                    VisitGuard.VisitGuid = default;
-                    BorrowedWorldLoader.BorrowedWorld = null; // drop the RAM copy - that IS the cleanup
+                    BorrowedWorldLoader.BorrowedWorld = null; // drop the RAM copy - that IS the cleanup (and clears VisitGuid)
                     SessionHud.ShowNotice("Your host has disconnected.\nThe session has ended.");
                     stage = Stage.Idle;
                 }
@@ -170,7 +166,7 @@ namespace MoonlightTogether
         private void TryStartSeamlessJoin()
         {
             seamlessQueued = false;
-            GameMetaPersistence newest = SteamLobby.FindNewestSave();
+            GameMetaPersistence newest = MenuLoad.FindNewestSave();
             if (newest == null)
             {
                 MoonlightTogetherPlugin.Log.LogWarning("[Visit] Seamless join: no saves found - create a character first.");
@@ -301,8 +297,7 @@ namespace MoonlightTogether
 
             // RAM only: BorrowedWorldLoader serves this graph to the game's load pipeline.
             // Nothing is written to the save library — no slot, no meta, nothing to clean up.
-            BorrowedWorldLoader.BorrowedWorld = visited;
-            VisitGuard.VisitGuid = visitGuid;
+            BorrowedWorldLoader.BorrowedWorld = visited; // VisitGuard.VisitGuid derives from this
 
             pendingLoadGuid = visitGuid;
             stage = Stage.WaitingForMenu;
@@ -321,9 +316,7 @@ namespace MoonlightTogether
 
         private void TryLoadFromMenu()
         {
-            var app = FindObjectOfType<AppStateMachine>();
-            if (app == null) return;
-            if (app.CurrentState is AppMenuStateMachine menu)
+            if (MenuLoad.TryGetMainMenu(out AppMenuStateMachine menu))
             {
                 bool goingHome = pendingLoadGuid == homeGuid && !homeGuid.IsEmpty && pendingLoadGuid != visitGuid;
                 MoonlightTogetherPlugin.Log.LogInfo(goingHome
@@ -334,68 +327,9 @@ namespace MoonlightTogether
 
                 if (goingHome)
                 {
-                    VisitGuard.VisitGuid = default;
-                    BorrowedWorldLoader.BorrowedWorld = null; // drop the RAM copy - that IS the cleanup
+                    BorrowedWorldLoader.BorrowedWorld = null; // drop the RAM copy - that IS the cleanup (and clears VisitGuid)
                 }
             }
-        }
-
-        // ---- legacy cleanup + Continue-pointer repair ----
-
-        /// <summary>
-        /// The game stamps "last played save" into its global file when the borrowed world
-        /// loads. Left alone, the menu's Continue button would later chase a save that only
-        /// ever existed in memory (worst case starting a brand-new game under that guid).
-        /// While visiting, point it back at YOUR save.
-        /// </summary>
-        private void RepairLastPlayedPointer()
-        {
-            if (!VisitGuard.IsVisiting || homeGuid.IsEmpty) return;
-            var global = GlobalPersistence.Instance;
-            if (global == null || global.LastPlayedGameSave != VisitGuard.VisitGuid) return;
-            global.LastPlayedGameSave = homeGuid;
-            PersistenceService.Instance?.SaveGlobalPersistenceAsync(global).GetAwaiter().GetResult();
-            MoonlightTogetherPlugin.Log.LogInfo("[Visit] Continue-button pointer repaired to your own save.");
-        }
-
-        /// <summary>
-        /// LEGACY sweep: builds before 0.1.14 wrote borrowed worlds to real save slots and
-        /// queued them here for deletion; some may still linger on disk (one did). Borrowed
-        /// worlds are RAM-only now, so nothing new ever enters this list — this just drains
-        /// what old builds left behind. Never sweeps mid-flow (stage guard).
-        /// </summary>
-        private void RunCleanupSweep()
-        {
-            if (Time.time < nextCleanupSweep) return;
-            nextCleanupSweep = Time.time + 5f;
-
-            if (stage != Stage.Idle) return;
-            string list = MoonlightTogetherPlugin.VisitCleanupList.Value;
-            if (string.IsNullOrEmpty(list)) return;
-            if (PersistenceService.Instance == null) return; // services not up yet
-
-            var keep = new List<string>();
-            foreach (string s in list.Split(';'))
-            {
-                SerializedGuid guid = SerializedGuid.FromString(s);
-                if (guid.IsEmpty) continue;
-                if (GamePersistence.Instance != null && GamePersistence.Instance.Guid == guid)
-                {
-                    keep.Add(s); // currently loaded (session restored mid-visit?) - try next launch
-                    continue;
-                }
-                try
-                {
-                    PersistenceService.Instance.DeleteGamePersistenceAsync(guid).GetAwaiter().GetResult();
-                    MoonlightTogetherPlugin.Log.LogInfo($"[Visit] Cleaned up borrowed slot {guid}.");
-                }
-                catch (Exception e)
-                {
-                    MoonlightTogetherPlugin.Log.LogWarning($"[Visit] Could not clean borrowed slot {guid}: {e.Message}");
-                    keep.Add(s);
-                }
-            }
-            MoonlightTogetherPlugin.VisitCleanupList.Value = string.Join(";", keep);
         }
     }
 }

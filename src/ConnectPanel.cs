@@ -30,9 +30,7 @@ namespace MoonlightTogether
         {
             if (view != View.Hidden) { view = View.Hidden; return; }
             invited.Clear();
-            bool anySession = GhostSession.Active != null
-                || (SteamLobby.Instance != null && SteamLobby.Instance.IsActive);
-            view = anySession ? View.ConfirmStop : View.Connecting;
+            view = SessionDrivers.AnyActive ? View.ConfirmStop : View.Connecting;
         }
 
         internal void HideAfterJoin() => view = View.Hidden;
@@ -149,8 +147,7 @@ namespace MoonlightTogether
             if (GUILayout.Button(visiting ? "Yes, go home" : "Yes, end it"))
             {
                 if (visiting) WorldVisit.Instance?.GoHome(); // before session stop, so this reads as a voluntary leave
-                if (SteamLobby.Instance != null && SteamLobby.Instance.IsActive) SteamLobby.Instance.StopSession();
-                else LanGhostSpike.Instance?.StopSession();
+                SessionDrivers.StopAll();
                 view = View.Hidden;
             }
             if (GUILayout.Button("No, keep playing")) view = View.Hidden;
