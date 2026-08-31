@@ -156,7 +156,14 @@ namespace MoonlightTogether
             visited.Guid = SerializedGuid.NewGuid();
             visitGuid = visited.Guid;
             homeGuid = GamePersistence.Instance.Guid; // the way back
-            PersistenceService.Instance.SaveGamePersistenceAsync(visited, visited.CreateMetaData()).GetAwaiter().GetResult();
+
+            // DANGER (learned the hard way): CreateMetaData stamps Guid from the STATIC
+            // Instance — the save currently loaded — not from the graph it's called on. Left
+            // alone, the borrowed metadata lands in the PLAYER'S OWN save directory and stomps
+            // it (docs/GOTCHAS.md, incident 2026-08-31). Always override to the borrowed slot.
+            GameMetaPersistence meta = visited.CreateMetaData();
+            meta.Guid = visited.Guid;
+            PersistenceService.Instance.SaveGamePersistenceAsync(visited, meta).GetAwaiter().GetResult();
             RememberForCleanup(visitGuid);
             VisitGuard.VisitGuid = visitGuid;
 

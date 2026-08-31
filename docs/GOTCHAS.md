@@ -3,6 +3,17 @@
 Non-obvious traps. Seeded from workspace-wide modding experience + the 2026-08-30 decompile
 research pass; grows with the project.
 
+## SAVE-SAFETY INCIDENT (2026-08-31) — read before touching persistence
+
+- **`GamePersistence.CreateMetaData()` stamps `Guid = Instance.Guid` — the STATIC currently
+  loaded save, NOT the graph it's called on.** Calling it on any other graph (a deserialized
+  peer world) writes that metadata into the LOADED save's directory, overwriting the player's
+  own save card. This stomped the user's Dirtyredz meta during the first world visit (world
+  data unharmed; meta restored from `.bak`). Rule: after `CreateMetaData()` on a non-Instance
+  graph, ALWAYS override `meta.Guid` to the target slot before `SaveGamePersistenceAsync`.
+- The game keeps `GameMetaData.json.bak` / `GameData.json.bak` beside each save — first stop
+  for any save-corruption recovery.
+
 ## Found in-game (spike rounds 1–2, 2026-08-30)
 
 - **The game pauses/throttles when unfocused — set `Application.runInBackground = true`.**
