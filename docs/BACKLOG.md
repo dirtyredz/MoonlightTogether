@@ -39,6 +39,13 @@
       into the session is Phase-1 assembly
 - [ ] 0f Steam P2P echo — real transport between two accounts/machines
 
+## Phase 1 status (2026-08-30, late session)
+
+**Working over LAN, verified in-game:** mutual ghosts with the peer's real look, nameplates,
+room gating, snapshot-interpolated movement (smooth — the five-cause jitter arc is closed,
+see GOTCHAS), harvest replay, peer timeout. Current stable rig recipe: wrappers enabled but
+never `LookAtDirection`; direct rotation writes; damped Speed; idle CrossFade rescue.
+
 ## P1 — Phase 1 assembly (after spikes green)
 
 - [ ] Protocol v0 (binary presence stream + JSON control DTOs, version handshake)

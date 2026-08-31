@@ -10,12 +10,16 @@ research pass; grows with the project.
   half-walk pose, and it starves the peer of presence packets (stale bursty targets → spins,
   desyncs). Diagnosed via the 2s telemetry: 0.12s Speed damping taking ~6s to converge = the
   Update loop barely running. Any multiplayer build must force run-in-background.
-- **Never let the ghost's `Speed` param slam to 0 — the walk state freezes mid-stride.** The
-  locomotion state scales its clip speed by `Speed` and exits on stride progress: Speed at
-  exactly 0 inside the walk state freezes the clip and deadlocks the exit transition — a
-  frozen half-walk pose that twitches on every micro-pulse ("the spazz"; convicted by
-  `stateTime 0.34→0.35 over 6s` telemetry). Damp asymmetrically: fast attack (~0.08s), slow
-  release (~0.3s) — mirroring `CharacterMover`'s natural decay.
+- **The locomotion state can NEVER leave itself at Speed 0 — rescue it with `CrossFade`.**
+  Its clip speed is multiplied by the `Speed` param, so at 0 the state's own clock freezes
+  (telemetry: `stateTime` pinned at 0.34 with `anim.speed 1.0`) and no exit transition can
+  progress — a ghost frozen mid-stride, twitching ("the spazz"). No damping shape fixes it
+  (proven: asymmetric release still froze), and a Harmony write-tracer proved no other system
+  drives puppet animators — the controller is simply built around the player never idling
+  inside that state. Fix: capture the idle state hash at spawn and
+  `CrossFade(idleHash, 0.25f)` whenever the peer has been stopped >0.45s and the ghost is
+  stuck outside idle. Keep the asymmetric Speed damping anyway (fast attack ~0.08s, slow
+  release ~0.3s) for clean blend transitions.
 - **Damp every animator float you replay from the network.** The sender's rig feeds `Speed` a
   per-frame smooth value; applying 20Hz packet values raw makes the walk/idle blend pop —
   visible as a head bob on every start, stop, and turn. Use
