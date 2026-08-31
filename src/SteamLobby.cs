@@ -56,7 +56,9 @@ namespace MoonlightTogether
                 MoonlightTogetherPlugin.Log.LogWarning("[SteamLobby] Steam not initialized.");
                 return;
             }
-            MoonlightTogetherPlugin.Log.LogInfo("[SteamLobby] Creating lobby...");
+            MoonlightTogetherPlugin.Log.LogInfo(
+                $"[SteamLobby] Hosting as '{SteamFriends.GetPersonaName()}' ({SteamUser.GetSteamID().m_SteamID}) - " +
+                "give that number to your friend for their FriendSteamId cfg entry. Creating lobby...");
             lobbyCreated.Set(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, 4));
         }
 
@@ -71,6 +73,27 @@ namespace MoonlightTogether
             SteamMatchmaking.SetLobbyJoinable(lobby, true);
             MoonlightTogetherPlugin.Log.LogInfo($"[SteamLobby] Lobby {lobby} created - opening the invite overlay. Invite a friend!");
             SteamFriends.ActivateGameOverlayInviteDialog(lobby);
+
+            // Overlay-free fallback: the overlay frequently fails to hook a BepInEx game, and
+            // ActivateGameOverlayInviteDialog silently no-ops without it. A direct lobby invite
+            // goes through the Steam CLIENT instead - the friend gets a normal Steam
+            // notification and accepting it fires GameLobbyJoinRequested in their game.
+            string friendCfg = MoonlightTogetherPlugin.FriendSteamId.Value?.Trim();
+            if (!string.IsNullOrEmpty(friendCfg))
+            {
+                if (ulong.TryParse(friendCfg, out ulong friendId))
+                {
+                    var friend = new CSteamID(friendId);
+                    bool sent = SteamMatchmaking.InviteUserToLobby(lobby, friend);
+                    MoonlightTogetherPlugin.Log.LogInfo(
+                        $"[SteamLobby] Direct invite to '{SteamFriends.GetFriendPersonaName(friend)}' ({friendId}): {(sent ? "sent" : "FAILED")}.");
+                }
+                else
+                {
+                    MoonlightTogetherPlugin.Log.LogWarning(
+                        $"[SteamLobby] FriendSteamId '{friendCfg}' is not a valid SteamID64 - no direct invite sent.");
+                }
+            }
         }
 
         private void HandleJoinRequested(GameLobbyJoinRequested_t request)

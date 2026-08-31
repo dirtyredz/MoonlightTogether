@@ -29,6 +29,7 @@ namespace MoonlightTogether
         internal static ConfigEntry<KeyCode> SteamGhostKey;
         internal static ConfigEntry<KeyCode> VisitKey;
         internal static ConfigEntry<string> DisplayName;
+        internal static ConfigEntry<string> FriendSteamId;
         internal static ConfigEntry<string> FakeVersion;
         internal static ConfigEntry<string> VisitCleanupList;
 
@@ -57,6 +58,9 @@ namespace MoonlightTogether
             DisplayName = Config.Bind(
                 "Session", "DisplayName", "Vampire",
                 "Name shown on your ghost's nameplate in your friends' games.");
+            FriendSteamId = Config.Bind(
+                "Session", "FriendSteamId", "",
+                "SteamID64 of the friend to auto-invite when you host (fallback for when the Steam overlay doesn't work). The host log prints each player's own ID when hosting.");
             VisitKey = Config.Bind(
                 "Session", "VisitKey", KeyCode.F12,
                 "Visit your friend's world (needs an active ghost session): their world is copied over, you exit to menu, and load in as yourself. Nothing you do there persists.");
