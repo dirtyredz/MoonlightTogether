@@ -35,7 +35,19 @@ Both players: game running with the mod, full game (not demo), Steam friends.
 - [ ] Either side presses the key → clean leave; the other side's ghost despawns in ~3s
 - [ ] Record: NAT traversal (different networks) works without any port forwarding
 
-### World-visiting round (Phase 3 v1 — LAN, two instances)
+### World-visiting round — ✅ round trip + quit verified 2026-08-31
+
+Round trip works (travel → borrowed world → visit key home → borrowed slot deleted; traces
+clean in both logs). Pause-menu quit verified working with sessions active in BOTH instances
+(popup → confirm → unload → menu, all traced). Save-stomp incident root-caused and fixed
+(CreateMetaData static-guid gotcha; the user's save card was restored from .bak).
+
+Remaining spot-checks for a future round:
+- [ ] Pause-menu quit while INSIDE a borrowed world (the originally reported lock)
+- [ ] Ghosts rendering while both players are in the "same" world post-visit
+- [ ] Borrowed slot never appears once deleted; save list stays clean across launches
+
+### World-visiting round (Phase 3 v1 — LAN, two instances) — original checklist
 
 Setup: two instances, DIFFERENT saves (so the worlds are visibly different), ghost session up
 (LanGhostKey ' in both, handshake OK, ghosts visible).
