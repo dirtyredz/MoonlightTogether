@@ -3,6 +3,10 @@
 Manual checklist (PLAN.md §4). Watch `BepInEx\LogOutput.log` — probes log under
 `[GhostSpike]` / `[AppearanceSpike]` / `[LobbyProbe]` / `[StateMirror]`.
 
+Hotkeys are named by **command**, not key — bindings live in
+`BepInEx\config\com.dirtyredz.moonlightpeaks.moonlighttogether.cfg` and are user-remappable.
+Current bindings (2026-08-30): GhostKey=K · AppearanceKey=, · LobbyProbeKey=L · StateMirrorKey=.
+
 **Status: 0a ✅ · 0b ✅ · 0c ~ (guid round-trip ✅, visuals retest) · 0d retest — build 0.1.1
 fixes round 1's invisible spawns (front-of-player + ground-snap + position logging) and the
 form blank-mannequin (human look from persistence while in a form).**
