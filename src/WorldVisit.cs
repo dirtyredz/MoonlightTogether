@@ -23,7 +23,7 @@ namespace MoonlightTogether
     {
         internal static WorldVisit Instance;
 
-        private enum Stage { Idle, AwaitingBlob, WaitingForMenu, MenuNotice }
+        private enum Stage { Idle, AwaitingBlob, WaitingForMenu, MenuNotice, MenuExit }
 
         private void Awake() => Instance = this;
 
@@ -101,13 +101,16 @@ namespace MoonlightTogether
                 EventBus.OnExitGameRequest.Dispatch();
             }
 
-            if (stage == Stage.MenuNotice && Time.time >= nextMenuPoll)
+            if ((stage == Stage.MenuNotice || stage == Stage.MenuExit) && Time.time >= nextMenuPoll)
             {
                 nextMenuPoll = Time.time + 0.5f;
                 if (MenuLoad.TryGetMainMenu(out _))
                 {
                     BorrowedWorldLoader.BorrowedWorld = null; // drop the RAM copy - that IS the cleanup (and clears VisitGuid)
-                    SessionHud.ShowNotice("Your host has disconnected.\nThe session has ended.");
+                    if (stage == Stage.MenuNotice)
+                    {
+                        SessionHud.ShowNotice("Your host has disconnected.\nThe session has ended.");
+                    }
                     stage = Stage.Idle;
                 }
             }
@@ -189,14 +192,14 @@ namespace MoonlightTogether
                 $"[Visit] Seamless join: traveling to the host's world as '{newest.PlayerName}' (look read from your save file).");
         }
 
-        /// <summary>Leave the borrowed world back to your own save (the game's own quit UI can
-        /// be gated inside a borrowed world — the mod provides the way home itself).</summary>
+        /// <summary>Leave the borrowed world to the MAIN MENU (user decision: leaving should
+        /// land you at the menu, same place a host-drop kick does — not auto-load a save).</summary>
         internal void GoHome()
         {
             if (!VisitGuard.IsVisiting || stage != Stage.Idle) return;
-            MoonlightTogetherPlugin.Log.LogInfo("[Visit] Going home...");
-            pendingLoadGuid = homeGuid;
-            stage = Stage.WaitingForMenu;
+            MoonlightTogetherPlugin.Log.LogInfo("[Visit] Leaving - returning to the main menu...");
+            stage = Stage.MenuExit;
+            nextMenuPoll = 0f;
             EventBus.OnExitGameRequest.Dispatch();
         }
 
@@ -318,17 +321,9 @@ namespace MoonlightTogether
         {
             if (MenuLoad.TryGetMainMenu(out AppMenuStateMachine menu))
             {
-                bool goingHome = pendingLoadGuid == homeGuid && !homeGuid.IsEmpty && pendingLoadGuid != visitGuid;
-                MoonlightTogetherPlugin.Log.LogInfo(goingHome
-                    ? "[Visit] At the menu - loading your own world..."
-                    : "[Visit] At the menu - loading the borrowed world...");
+                MoonlightTogetherPlugin.Log.LogInfo("[Visit] At the menu - loading the borrowed world...");
                 menu.LoadGame(pendingLoadGuid);
                 stage = Stage.Idle; // from here it's just "a world is loaded" + VisitGuard
-
-                if (goingHome)
-                {
-                    BorrowedWorldLoader.BorrowedWorld = null; // drop the RAM copy - that IS the cleanup (and clears VisitGuid)
-                }
             }
         }
     }

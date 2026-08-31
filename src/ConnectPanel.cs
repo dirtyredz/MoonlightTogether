@@ -94,8 +94,8 @@ namespace MoonlightTogether
         {
             bool visiting = VisitGuard.IsVisiting;
             string header = visiting
-                ? "Leave your friend's world?\nYou'll return to your own save - nothing you did here is kept."
-                : "End the session?\nYour friend's ghost will disappear from your world, and yours from theirs.";
+                ? "Leave your friend's world?\nYou'll return to the main menu - nothing you did here is kept."
+                : "Stop hosting?";
             ShowOurs(header,
                 new GenericPopupListWidget.ItemData
                 {
@@ -157,16 +157,19 @@ namespace MoonlightTogether
                     OnOptionSelected = () => { popupOurs = false; LanGhostSpike.Instance.ToggleSession(); },
                 });
             }
-            items.Add(new GenericPopupListWidget.ItemData
+            if (GhostSession.Active != null) // only once a friend is actually connected
             {
-                ButtonText = "Stop hosting",
-                OnOptionSelected = ShowStopConfirm,
-            });
+                items.Add(new GenericPopupListWidget.ItemData
+                {
+                    ButtonText = "Stop hosting",
+                    OnOptionSelected = ShowStopConfirm,
+                });
+            }
             items.Add(CancelItem(LocalizationLibrary.Translate("input-cancel")));
 
             string header = online.Count == 0
                 ? "No friends are online right now.\nThey can still join from a Steam invite later."
-                : "Invite a friend - they accept from the Steam notification.\n(Their game needs Moonlight Together too.)";
+                : "Invite a friend - they accept from the Steam notification.\n(Their game needs Moonlight Together too.)\n\nYour online friends:";
             ShowOurs(header, items.ToArray());
         }
 
