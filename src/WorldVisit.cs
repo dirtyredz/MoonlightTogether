@@ -20,7 +20,7 @@ namespace MoonlightTogether
     /// </summary>
     internal sealed class WorldVisit : MonoBehaviour
     {
-        private enum Stage { Idle, AwaitingBlob, WaitingForMenu }
+        private enum Stage { Idle, AwaitingBlob, WaitingForMenu, MenuNotice }
 
         private Stage stage = Stage.Idle;
         private static bool autoVisitQueued;
@@ -61,21 +61,35 @@ namespace MoonlightTogether
             }
             if (autoVisitQueued && GhostSession.Active == null) autoVisitQueued = false; // session died first
 
-            // Host dropped while we're standing in their borrowed world: never leave the guest
-            // stranded there — run the go-home flow automatically (exit → menu → own save).
+            // Host dropped while we're standing in their borrowed world: exit to the MAIN MENU
+            // with a notice (the manual visit key remains the way to go home to your own save).
             if (VisitGuard.IsVisiting && stage == Stage.Idle && GhostSession.Active == null)
             {
-                MoonlightTogetherPlugin.Log.LogInfo("[Visit] Session ended while visiting - taking you home.");
-                if (!homeGuid.IsEmpty)
-                {
-                    pendingLoadGuid = homeGuid;
-                    stage = Stage.WaitingForMenu;
-                }
-                else
-                {
-                    VisitGuard.VisitGuid = default; // no known home (restart mid-visit) - menu it is
-                }
+                MoonlightTogetherPlugin.Log.LogInfo("[Visit] Host disconnected - returning to the main menu.");
+                stage = Stage.MenuNotice;
+                nextMenuPoll = 0f;
                 EventBus.OnExitGameRequest.Dispatch();
+            }
+
+            if (stage == Stage.MenuNotice && Time.time >= nextMenuPoll)
+            {
+                nextMenuPoll = Time.time + 0.5f;
+                var app = FindObjectOfType<AppStateMachine>();
+                if (app != null && app.CurrentState is AppMenuStateMachine)
+                {
+                    VisitGuard.VisitGuid = default;
+                    if (!visitGuid.IsEmpty)
+                    {
+                        try
+                        {
+                            PersistenceService.Instance.DeleteGamePersistenceAsync(visitGuid).GetAwaiter().GetResult();
+                            MoonlightTogetherPlugin.Log.LogInfo($"[Visit] Borrowed slot {visitGuid} deleted.");
+                        }
+                        catch (Exception) { /* next-launch cleanup list still has it */ }
+                    }
+                    SessionHud.ShowNotice("Your host has disconnected.\nThe session has ended.");
+                    stage = Stage.Idle;
+                }
             }
 
             if (stage == Stage.AwaitingBlob && Time.time >= requestTimeoutAt)

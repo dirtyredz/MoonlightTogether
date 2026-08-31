@@ -73,9 +73,9 @@ never `LookAtDirection`; direct rotation writes; damped Speed; idle CrossFade re
 
 ## P2 / deferred
 
-- [ ] Invite-join UX: when launched via an invite, offer a "Join <host>? Loading your
-      character..." popup that auto-loads the guest's most recent save (their save IS their
-      session half — this just frames it) instead of the bare main menu
+- [ ] Seamless join: capture the guest's look from their save FILE at the menu (deserialize
+      the newest GameData directly) so joining skips the brief own-world load + double loading
+      screen entirely
 
 - [ ] Phase 2: chat bubbles, emote wheel, held-tool display, join/leave toasts, day badge
 - [ ] Phase 3 decision gate: world-snapshot visiting (see PLAN.md — only after 1–2 survive a game patch)
