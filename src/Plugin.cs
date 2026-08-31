@@ -30,6 +30,7 @@ namespace MoonlightTogether
         internal static ConfigEntry<KeyCode> VisitKey;
         internal static ConfigEntry<string> DisplayName;
         internal static ConfigEntry<string> FriendSteamId;
+        internal static ConfigEntry<bool> AutoVisitHost;
         internal static ConfigEntry<string> FakeVersion;
         internal static ConfigEntry<string> VisitCleanupList;
 
@@ -58,6 +59,9 @@ namespace MoonlightTogether
             DisplayName = Config.Bind(
                 "Session", "DisplayName", "Vampire",
                 "Name shown on your ghost's nameplate in your friends' games.");
+            AutoVisitHost = Config.Bind(
+                "Session", "AutoVisitHost", true,
+                "When you join a friend's session, automatically travel into their world (a visit copy). Off = classic ghost mode: each player stays in their own world.");
             FriendSteamId = Config.Bind(
                 "Session", "FriendSteamId", "",
                 "SteamID64 of the friend to auto-invite when you host (fallback for when the Steam overlay doesn't work). The host log prints each player's own ID when hosting.");
@@ -84,13 +88,14 @@ namespace MoonlightTogether
             host.AddComponent<StateMirrorSpike>();
             host.AddComponent<LanGhostSpike>();
             host.AddComponent<SteamLobby>();
-            host.AddComponent<FriendPicker>();
+            host.AddComponent<ConnectPanel>();
             host.AddComponent<SessionHud>();
             host.AddComponent<WorldVisit>();
 
             var harmony = new Harmony(PluginGuid);
             harmony.PatchAll(typeof(VisitGuard));
             harmony.PatchAll(typeof(VisitDiagnostics));
+            harmony.PatchAll(typeof(PauseMenuButton));
 
             Log.LogInfo($"{PluginName} {PluginVersion} loaded. Keys - ghost: {GhostKey.Value}, appearance: {AppearanceKey.Value}, " +
                 $"lobby probe: {LobbyProbeKey.Value}, state mirror: {StateMirrorKey.Value}, LAN ghost: {LanGhostKey.Value}, " +

@@ -23,7 +23,19 @@ namespace MoonlightTogether
         private enum Stage { Idle, AwaitingBlob, WaitingForMenu }
 
         private Stage stage = Stage.Idle;
+        private static bool autoVisitQueued;
         private GhostSession subscribed;
+
+        /// <summary>
+        /// Guests joining a session travel to the host's world automatically ("load into MY
+        /// save"): once the guest is in-world with the session live, the visit flow fires
+        /// without a key press. Their own save loads first — that's where their character
+        /// comes from — then the transfer whisks them over.
+        /// </summary>
+        internal static void QueueAutoVisit()
+        {
+            if (MoonlightTogetherPlugin.AutoVisitHost.Value) autoVisitQueued = true;
+        }
         private SerializedGuid visitGuid;
         private SerializedGuid homeGuid;
         private SerializedGuid pendingLoadGuid;
@@ -37,6 +49,17 @@ namespace MoonlightTogether
             ResubscribeIfSessionChanged();
 
             if (UnityEngine.Input.GetKeyDown(MoonlightTogetherPlugin.VisitKey.Value)) HandleVisitKey();
+
+            if (autoVisitQueued && stage == Stage.Idle && !VisitGuard.IsVisiting
+                && GhostSession.Active != null && GamePersistence.Instance != null)
+            {
+                autoVisitQueued = false;
+                MoonlightTogetherPlugin.Log.LogInfo("[Visit] Auto-visit: traveling to the host's world...");
+                stage = Stage.AwaitingBlob;
+                requestTimeoutAt = Time.time + 20f;
+                GhostSession.Active.RequestWorld();
+            }
+            if (autoVisitQueued && GhostSession.Active == null) autoVisitQueued = false; // session died first
 
             if (stage == Stage.AwaitingBlob && Time.time >= requestTimeoutAt)
             {

@@ -18,9 +18,25 @@ namespace MoonlightTogether
     /// </summary>
     internal sealed class SteamLobby : MonoBehaviour
     {
+        internal static SteamLobby Instance;
+
         private GhostSession session;
         private CSteamID lobby = CSteamID.Nil;
         private CSteamID sessionPeer = CSteamID.Nil;
+        private bool joinedAsGuest;
+
+        internal bool IsActive => session != null || lobby != CSteamID.Nil;
+        internal CSteamID CurrentLobby => lobby;
+
+        private void Awake() => Instance = this;
+
+        /// <summary>Create a lobby if none exists (ConnectPanel's entry point).</summary>
+        internal void EnsureHosting()
+        {
+            if (!IsActive && callbacksReady) Host();
+        }
+
+        internal void StopSession() => Leave();
 
         private CallResult<LobbyCreated_t> lobbyCreated;
         private Callback<GameLobbyJoinRequested_t> joinRequested;
@@ -57,17 +73,18 @@ namespace MoonlightTogether
                         && ulong.TryParse(args[i + 1], out ulong launchLobby))
                     {
                         MoonlightTogetherPlugin.Log.LogInfo(
-                            $"[SteamLobby] Launched via invite - joining lobby {launchLobby}. Load a save to appear to your friend.");
+                            $"[SteamLobby] Launched via invite - joining lobby {launchLobby}.");
+                        joinedAsGuest = true;
                         SteamMatchmaking.JoinLobby(new CSteamID(launchLobby));
                         break;
                     }
                 }
             }
 
+            // The key is now just a shortcut for the Play Together menu (pause-menu button).
             if (UnityEngine.Input.GetKeyDown(MoonlightTogetherPlugin.SteamGhostKey.Value))
             {
-                if (session != null || lobby != CSteamID.Nil) Leave();
-                else Host();
+                ConnectPanel.Instance?.Toggle();
             }
 
             // Menu takeover: a session started while no save is loaded (launched via invite, or
@@ -130,7 +147,6 @@ namespace MoonlightTogether
             lobby = new CSteamID(result.m_ulSteamIDLobby);
             SteamMatchmaking.SetLobbyJoinable(lobby, true);
             MoonlightTogetherPlugin.Log.LogInfo($"[SteamLobby] Lobby {lobby} created - pick a friend to invite.");
-            FriendPicker.Instance?.Show(lobby);
 
             // Overlay-free fallback: the overlay frequently fails to hook a BepInEx game, and
             // ActivateGameOverlayInviteDialog silently no-ops without it. A direct lobby invite
@@ -157,6 +173,7 @@ namespace MoonlightTogether
         private void HandleJoinRequested(GameLobbyJoinRequested_t request)
         {
             MoonlightTogetherPlugin.Log.LogInfo($"[SteamLobby] Invite accepted from {request.m_steamIDFriend} - joining lobby...");
+            joinedAsGuest = true;
             SteamMatchmaking.JoinLobby(request.m_steamIDLobby);
         }
 
@@ -191,25 +208,25 @@ namespace MoonlightTogether
             }
             else if ((update.m_rgfChatMemberStateChange & entered) == 0 && who == sessionPeer)
             {
-                MoonlightTogetherPlugin.Log.LogInfo("[SteamLobby] Peer left the lobby.");
-                session?.Dispose();
-                session = null;
-                sessionPeer = CSteamID.Nil;
+                MoonlightTogetherPlugin.Log.LogInfo("[SteamLobby] Peer left - session over.");
+                Leave(); // full teardown to Idle, including our own lobby membership
             }
         }
 
         private void StartSession(CSteamID peer)
         {
             sessionPeer = peer;
-            FriendPicker.Instance?.Hide();
+            ConnectPanel.Instance?.HideAfterJoin();
             session = new GhostSession(new SteamTransport(peer), "[SteamGhost]");
             if (GamePersistence.Instance == null) autoLoadPending = true; // menu takeover
+            if (joinedAsGuest) WorldVisit.QueueAutoVisit(); // "load into MY save": guests travel to the host
         }
 
         private void Leave()
         {
             autoLoadPending = false;
-            FriendPicker.Instance?.Hide();
+            joinedAsGuest = false;
+            ConnectPanel.Instance?.HideAfterJoin();
             session?.Dispose();
             session = null;
             sessionPeer = CSteamID.Nil;
