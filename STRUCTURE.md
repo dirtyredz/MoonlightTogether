@@ -27,7 +27,7 @@ deferral, see Structural debt below)
 | `src/GhostHeldItem.cs` | Grip-follower + the grab-locator cascade (rig ships its Locators unwired) |
 | `src/WorldVisit.cs` | Phase 3 visiting: request/serve snapshots, identity graft (live or from save file), go-home, host-drop kick |
 | `src/BorrowedWorldLoader.cs` | Harmony load-intercept: serves the borrowed world from RAM (never the save library) |
-| `src/ConnectPanel.cs` | Play Together menu: Steam spinner, friends list invites, stop-hosting confirm |
+| `src/ConnectPanel.cs` | Play Together menu via the game's own GenericPopupScreen: friend invites, stop confirm |
 | `src/PauseMenuButton.cs` | Native-cloned pause-menu button opening the ConnectPanel |
 | `src/GameWidgets.cs` | Mod Nook-pattern button cloning (shared-pattern port) |
 | `src/SessionHud.cs` | Top-left session status line + modal notices |
