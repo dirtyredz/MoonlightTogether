@@ -17,9 +17,6 @@ namespace MoonlightTogether
     internal sealed class WorldHeartbeat : MonoBehaviour
     {
         private const float SendInterval = 2f;
-        /// <summary>Clock gap (in day fraction, ~0.02 = tens of minutes) beyond which we
-        /// fast-forward through the game's own path so skipped minute-events still fire.</summary>
-        private const float FastForwardThreshold = 0.02f;
         private const float SnapThreshold = 0.0005f;
 
         private GhostSession subscribed;
@@ -67,15 +64,17 @@ namespace MoonlightTogether
 
             TimePersistence time = GamePersistence.Instance.Time;
             float diff = dayProgression - time.DayProgression;
-            if (diff > FastForwardThreshold && MonoBehaviourSingleton<DayProgresser>.Exists)
+            if (diff > SnapThreshold && MonoBehaviourSingleton<DayProgresser>.Exists)
             {
-                // Big forward gap: go through the game's fast-forward so the skipped
-                // minute-ticks (NPC schedule triggers) still dispatch.
+                // EVERY forward correction goes through the game's fast-forward so any minute
+                // events crossed still dispatch (NPC schedule triggers). Matters whenever the
+                // guest's LOCAL ticking is paused — menus, or Coffin Break idling — leaving
+                // these corrections as the clock's only driver.
                 MonoBehaviourSingleton<DayProgresser>.Instance.FastForwardTo(dayProgression);
             }
-            else if (Mathf.Abs(diff) > SnapThreshold)
+            else if (diff < -SnapThreshold)
             {
-                // Small drift (either direction): snap the float. Lighting/HUD read it live.
+                // Backward nudge (guest ran ahead): snap the float. Lighting/HUD read it live.
                 time.DayProgression = dayProgression;
             }
 
