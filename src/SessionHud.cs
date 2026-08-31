@@ -26,7 +26,7 @@ namespace MoonlightTogether
                 };
             }
 
-            string text = "Moonlight Together: " + session.StatusLine();
+            string text = $"Moonlight Together {MoonlightTogetherPlugin.PluginVersion}: {session.StatusLine()}";
             GUI.Label(new Rect(13, 9, 900, 30), text, new GUIStyle(style) { normal = { textColor = Color.black } });
             GUI.Label(new Rect(12, 8, 900, 30), text, style);
         }

@@ -6,7 +6,9 @@ Multiplayer mod for Moonlight Peaks, currently in **planning/feasibility**. Orie
 ## Conventions (inherits the workspace's)
 
 - Plugin `.cs` flat in `src/` — no `src/MoonlightTogether/` nesting.
-- Version lives in the csproj `<Version>` only, bumped only when publishing; never hardcoded.
+- Version lives in the csproj `<Version>` only; never hardcoded. **Prerelease exception to the
+  workspace rule:** bump the patch on every distributed test zip (multi-machine testing needs
+  identifiable builds; the handshake refuses mismatches loudly). Jump to 1.0.0 at Nexus release.
 - Commit identity: `dirtyredz <7119499+dirtyredz@users.noreply.github.com>`.
 - Decompiled game code is referenced from `~\decompiled\MoonlightPeaks`, never
   committed.

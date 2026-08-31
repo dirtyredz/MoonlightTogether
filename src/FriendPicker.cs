@@ -36,7 +36,8 @@ namespace MoonlightTogether
         private void OnGUI()
         {
             if (!visible) return;
-            win = GUILayout.Window(0x4D54, win, DrawWindow, "Moonlight Together - invite a friend");
+            win = GUILayout.Window(0x4D54, win, DrawWindow,
+                $"Moonlight Together {MoonlightTogetherPlugin.PluginVersion} - invite a friend");
         }
 
         private void DrawWindow(int id)
