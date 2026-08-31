@@ -11,5 +11,5 @@ Capability inventory. Status: 🔬 research · 📋 planned · 🚧 building · 
 | Nameplates | ✅ working over LAN | 2026-08-31 |
 | Form mirroring (bat/cat forms on ghosts) | 📋 planned | ghosts of formed friends show their human look (by design, v1) |
 | Chat bubbles / emotes | 📋 planned | Phase 2 — game's PlayEmote makes replay nearly free |
-| World visiting (walk a friend's actual farm) | 📋 planned | Phase 3 — host-authoritative snapshot |
+| World visiting (walk a friend's actual farm) | ✅ working over LAN | 2026-08-31 — round trip + quit verified; frozen-copy v1 (see DECISIONS) |
 | Shared progress (one save, two players) | 📋 planned | Phase 4 — explicitly deferred |

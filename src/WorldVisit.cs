@@ -20,7 +20,7 @@ namespace MoonlightTogether
     /// </summary>
     internal sealed class WorldVisit : MonoBehaviour
     {
-        private enum Stage { Idle, AwaitingBlob, WaitingForMenu, LoadRequested }
+        private enum Stage { Idle, AwaitingBlob, WaitingForMenu }
 
         private Stage stage = Stage.Idle;
         private GhostSession subscribed;
@@ -180,7 +180,6 @@ namespace MoonlightTogether
             if (app.CurrentState is AppMenuStateMachine menu)
             {
                 bool goingHome = pendingLoadGuid == homeGuid && !homeGuid.IsEmpty && pendingLoadGuid != visitGuid;
-                stage = Stage.LoadRequested;
                 MoonlightTogetherPlugin.Log.LogInfo(goingHome
                     ? "[Visit] At the menu - loading your own world..."
                     : "[Visit] At the menu - loading the borrowed world...");

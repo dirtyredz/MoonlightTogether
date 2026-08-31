@@ -46,6 +46,17 @@ room gating, snapshot-interpolated movement (smooth — the five-cause jitter ar
 see GOTCHAS), harvest replay, peer timeout. Current stable rig recipe: wrappers enabled but
 never `LookAtDirection`; direct rotation writes; damped Speed; idle CrossFade rescue.
 
+## P0 — structural debt from the 2026-08-31 pre-push review
+
+- [ ] **Split `GhostSession.cs`** → extract `GhostPuppet.cs` (spawn/interp/animation/held-item,
+      move `FindGrabLocator` into `GhostHeldItem`) + `WorldTransfer.cs` (chunk queue/reassembly).
+      Deferred at review by named tradeoff (verified build, no retest capacity that night)
+- [ ] Dedupe puppet-spawn boilerplate into `SpikeUtil.WorldReady()`/`SpawnPuppet(pos)` (4 sites)
+- [ ] Dedupe in-form detection + live-look capture: `AppearanceSync.IsInForm`/`CaptureLiveItems`
+      shared with `AppearanceSpike` (magic number 5 lives twice today)
+- [ ] Retest world-snapshot transfer over real Steam once 0f happens (chunk-size contract was
+      broken pre-review; now derived from `Protocol.WorldChunkSize`)
+
 ## P1 — Phase 1 assembly
 
 - [x] Protocol v1 (binary presence + appearance + action events, versioned header) — done

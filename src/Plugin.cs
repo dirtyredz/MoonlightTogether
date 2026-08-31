@@ -7,8 +7,9 @@ using UnityEngine;
 namespace MoonlightTogether
 {
     /// <summary>
-    /// Phase 0 spike build — no networking, no gameplay features. Two hotkey experiments
-    /// (PLAN.md spikes 0a + 0b): a ghost puppet of the local player, and a Steam lobby probe.
+    /// Entry point: config binds, run-in-background, Harmony patches (save guard +
+    /// diagnostics), and the component roster — Phase 0 smoke-test spikes, the LAN and Steam
+    /// ghost sessions, and Phase 3 world visiting.
     /// </summary>
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
     [BepInProcess("Moonlight Peaks.exe")]

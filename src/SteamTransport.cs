@@ -13,7 +13,9 @@ namespace MoonlightTogether
     internal sealed class SteamTransport : ITransport
     {
         private const int Channel = 0;
-        private const int MaxMessageBytes = 8192; // sanity cap; our largest message is ~4.5KB
+        // Derived from the protocol so the two sides of the seam can never disagree — an
+        // independent 8KB cap here silently dropped every 32KB world chunk (review finding).
+        private const int MaxMessageBytes = Protocol.WorldChunkSize + 512;
 
         private SteamNetworkingIdentity peer;
         private readonly CSteamID peerId;

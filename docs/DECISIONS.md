@@ -2,6 +2,34 @@
 
 Newest first. Each entry: what we decided, why, and what we rejected.
 
+## 2026-08-31 — Phase 3 (world visiting) built ahead of its roadmap gate
+
+The roadmap gated visiting on "Phases 1–2 land and hold up through a game patch"; the user
+pulled it forward while Steam testing was blocked, since it's LAN-testable solo. Shipped v1
+same night (round trip verified). Cost paid: one save-metadata stomp incident, root-caused
+and fixed same night (see GOTCHAS), which also hardened the feature (fresh-GUID slots, save
+guard, startup cleanup, library snapshot). **Rejected:** waiting for the gate.
+
+## 2026-08-31 — Game serializer allowed for world snapshots ONLY (accepted risk)
+
+The world snapshot is serialized/deserialized with the game's own `SerializationUtility`
+(`TypeNameHandling.Auto` — a deserialization gadget risk for hostile bytes), reaffirming
+PLAN.md decision 3's explicit exception. Accepted because: the graph is the game's own type
+soup (a mod-owned DTO would mean re-modeling the entire save schema), peers are Steam friends
+or loopback by construction, world blobs are only accepted after the version handshake and
+only when a visit was explicitly requested, and chunk reassembly caps the size. **Rejected:**
+allowlisted custom serializer (re-implements the save format; revisit before any
+public-strangers session mode), disabling visiting.
+
+## 2026-08-31 — `FindOrCreate` tolerated on the player's own customization entry
+
+Appearance capture uses `EntityCustomizations.FindOrCreate(PlayerEntity)` (as does the game's
+own puppet `Setup`), which nominally violates "Phase 1–2 never writes persistence." Tolerated
+because the player's entry provably exists in any loaded save, so the create branch is dead in
+practice; verified empirically (EntityCustomizations count stable across all spike rounds).
+**Rejected for now:** switching to a non-creating lookup (API shape unverified; churn without
+observable benefit) — revisit during the GhostSession split.
+
 ## 2026-08-30 — Post-research architecture locks (see PLAN.md §2)
 
 Locked after the 7-agent decompile research pass:

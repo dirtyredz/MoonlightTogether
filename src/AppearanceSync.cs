@@ -23,6 +23,8 @@ namespace MoonlightTogether
 
             PlayerView player = MonoBehaviourSingleton<PlayerView>.Instance;
             BodyViewAsset liveBody = player.Customization.BodyView;
+            // FindOrCreate never creates here: the player's entry provably exists in any
+            // loaded save (docs/DECISIONS.md 2026-08-31; count verified stable in testing).
             var persisted = GamePersistence.Instance.EntityCustomizations
                 .FindOrCreate(AddressableLibrary<AssetLibrary>.Instance.PlayerEntity);
 

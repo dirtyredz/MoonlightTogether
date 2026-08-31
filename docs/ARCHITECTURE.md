@@ -24,7 +24,12 @@ apply to friend's puppet  ◄──┴────────────┴─
   restricted).
 - **Puppets:** spawned characters driven by network state, not input — position smoothing +
   animation mirroring, stripped of camera/input/persistence hooks.
-- **No world state crosses the wire in Phase 1.** That boundary is what keeps it shippable.
+- **No world state crosses the wire in ghost mode.** Presence/appearance/held-item/action
+  messages only, behind a version handshake (Hello every 2s; mismatch refuses the session).
+- **World visiting (Phase 3 v1, shipped early — see DECISIONS)** is the one exception: on an
+  explicit request, the host streams a whole-save snapshot (game serializer, 32KB paced
+  chunks) which the guest stages into a throwaway save slot with its own look grafted in;
+  VisitGuard suppresses every save of the borrowed world, and the visit key round-trips home.
 
 ## External interfaces
 
