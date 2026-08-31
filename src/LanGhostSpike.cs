@@ -193,17 +193,14 @@ namespace MoonlightTogether
                 // Update/LateUpdate head-look math causes a brief head bob during turns. Disable
                 // both, keep the inner Unity Animator, and drive everything directly
                 // (docs/GOTCHAS.md). The peer's true turn speed is already in the yaw stream.
+                // A/B experiment: wrappers left ENABLED (the known-good offline puppet runs with
+                // them); we still write rotation directly and never call LookAtDirection.
                 ghost.Character.ClearLookAt();
-                ghost.Character.enabled = false;
-                // The exact animator the game's wrapper drives — never guess with
-                // GetComponentInChildren (the rig can contain more than one Animator).
                 var animField = typeof(MinigameCharacterAnimator).GetField("animator",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                 ghostAnim = animField?.GetValue(ghost.Animator) as Animator;
-                int animCount = ghost.GetComponentsInChildren<Animator>(true).Length;
                 MoonlightTogetherPlugin.Log.LogInfo(
-                    $"[LanGhost] Rig: wrapper animator {(ghostAnim != null ? "resolved" : "NULL")}, {animCount} Animator(s) in hierarchy.");
-                ghost.Animator.enabled = false;
+                    $"[LanGhost] Rig: wrapper animator {(ghostAnim != null ? "resolved" : "NULL")}, wrappers ENABLED (A/B build).");
                 spawnCount++;
 
                 MinigameCharacterView spawned = ghost; // callback guard: ghost may be replaced
@@ -270,9 +267,11 @@ namespace MoonlightTogether
             if (Time.time >= nextStatusLog)
             {
                 nextStatusLog = Time.time + 2f;
+                AnimatorStateInfo st = ghostAnim.GetCurrentAnimatorStateInfo(0);
                 MoonlightTogetherPlugin.Log.LogInfo(
-                    $"[LanGhost] target speed {target.Speed:F2}, animator Speed {ghostAnim.GetFloat(lib.Speed.AssetName):F2}, " +
-                    $"animator enabled {ghostAnim.enabled}, culling {ghostAnim.cullingMode}, spawns so far {spawnCount}, flags {target.Flags}.");
+                    $"[LanGhost] target speed {target.Speed:F2}, param Speed {ghostAnim.GetFloat(lib.Speed.AssetName):F2}, " +
+                    $"anim.speed {ghostAnim.speed:F2}, stateTime {st.normalizedTime:F2}, stateHash {st.shortNameHash}, " +
+                    $"spawns {spawnCount}, flags {target.Flags}.");
             }
         }
 
