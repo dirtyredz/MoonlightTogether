@@ -12,12 +12,15 @@ Current bindings (2026-08-30): GhostKey=K · AppearanceKey=, · LobbyProbeKey=L 
 
 Two game instances on this PC see each other as live ghosts over loopback UDP.
 
-**Launching the second instance:** keep instance 1 running (launched via Steam as usual), then
-run `Moonlight Peaks.exe` **directly** from the game folder — the `steam_appid.txt` I placed
-there lets it start without the Steam launch bounce. In instance 2, load a **different save
-slot** than instance 1 (they share the save folder; same-slot double-writes could clobber).
-Note: both instances write the same `LogOutput.log`, so the log is messy — this test is judged
-visually.
+**Launching the second instance (since 2026-08-31):** run
+`~\MoonlightPeaks-Instance2\Moonlight Peaks.exe` — a full dedicated copy of the
+game with its **own BepInEx, own LogOutput.log, own config** (the old same-folder trick caused
+plugin-load flakiness from file contention: shared log, shared cfg, mods fighting over locks).
+Builds auto-deploy the mod DLL to BOTH installs. Saves are still shared (LocalLow) — load a
+**different save slot** in instance 2. Instance 2's log:
+`~\MoonlightPeaks-Instance2\BepInEx\LogOutput.log` — finally readable separately.
+Note: instance 2's cfg is its own copy — remapped keys/FakeVersion must be set there too if
+needed.
 
 - [x] Two instances + mutual ghosts — **PASSED 2026-08-30, screenshot-confirmed**
 

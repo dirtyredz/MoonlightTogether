@@ -80,10 +80,19 @@
     </Reference>
   </ItemGroup>
 
+  <PropertyGroup>
+    <!-- Dedicated second install for two-instance LAN testing (own BepInEx/log/config). -->
+    <Instance2Root>~\MoonlightPeaks-Instance2</Instance2Root>
+    <Instance2DeployPath>$(Instance2Root)\BepInEx\plugins\MoonlightPeaksMods\MoonlightTogether</Instance2DeployPath>
+  </PropertyGroup>
+
   <Target Name="DeployPlugin" AfterTargets="Build" Condition="'$(SkipDeploy)' != 'true'">
     <MakeDir Directories="$(ModDeployPath)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModDeployPath)" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="Deployed $(AssemblyName).dll -> $(ModDeployPath)" />
+    <MakeDir Condition="Exists('$(Instance2Root)')" Directories="$(Instance2DeployPath)" />
+    <Copy Condition="Exists('$(Instance2Root)')" SourceFiles="$(TargetPath)" DestinationFolder="$(Instance2DeployPath)" SkipUnchangedFiles="true" />
+    <Message Condition="Exists('$(Instance2Root)')" Importance="high" Text="Deployed $(AssemblyName).dll -> $(Instance2DeployPath)" />
   </Target>
 
 </Project>

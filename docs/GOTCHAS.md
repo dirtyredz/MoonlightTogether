@@ -89,6 +89,11 @@ research pass; grows with the project.
 - **Two local instances share one SteamID** — Steam P2P cannot distinguish them. Solo dev
   needs the LAN loopback transport; real P2P testing needs a second account on a second
   machine (Family Sharing does not allow simultaneous play).
+- **Never run two instances from ONE game folder** — they fight over `LogOutput.log`, the
+  BepInEx config, and mod file locks; plugin loading becomes a coin flip (observed: an
+  instance started with ModNook and our mod missing entirely). Instance 2 runs from the
+  dedicated copy at `~\MoonlightPeaks-Instance2` (own BepInEx/log/config; builds
+  deploy to both installs; saves still shared via LocalLow).
 - **`MinigameCharacterView.Setup(null, …)` subscribes to the local player's talk events** —
   the ghost will lip-flap when *you* talk. Cosmetic; strip observers later.
 - **Forms are tools.** Bat/cat form = equipping a `FormToolAsset`, which writes
