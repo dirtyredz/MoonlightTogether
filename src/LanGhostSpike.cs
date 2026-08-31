@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Chicken.Utilities;
 using Minigames.Core;
 using UnityEngine;
@@ -21,10 +22,20 @@ namespace MoonlightTogether
         private ITransport transport;
         private MinigameCharacterView ghost;
         private Animator ghostAnim; // the inner Unity Animator, driven directly (see spawn)
-        private float ghostYaw;
-        private float ghostYawVelocity;
         private bool ghostReady;
         private string appliedLookKey;
+
+        // Snapshot interpolation: render the ghost InterpDelay in the past, gliding between two
+        // buffered samples — never chase the newest packet (lerp-chasing a 20Hz staircase makes
+        // sawtooth motion; the offline delay-replay twin proved buffered playback is smooth).
+        private const float InterpDelay = 0.15f;
+        private readonly struct Snap
+        {
+            public readonly float At;
+            public readonly Protocol.Presence P;
+            public Snap(float at, Protocol.Presence p) { At = at; P = p; }
+        }
+        private readonly List<Snap> snaps = new List<Snap>(64);
 
         private float nextSend;
         private float nextAppearanceSend;
@@ -114,6 +125,8 @@ namespace MoonlightTogether
                 target = p;
                 hasTarget = true;
                 lastPacketAt = Time.time;
+                snaps.Add(new Snap(Time.time, p));
+                if (snaps.Count > 64) snaps.RemoveAt(0);
             }
             else if (Protocol.TryDecodeAppearance(data, out Protocol.Appearance look))
             {
@@ -191,7 +204,6 @@ namespace MoonlightTogether
                 MoonlightTogetherPlugin.Log.LogInfo(
                     $"[LanGhost] Rig: wrapper animator {(ghostAnim != null ? "resolved" : "NULL")}, {animCount} Animator(s) in hierarchy.");
                 ghost.Animator.enabled = false;
-                ghostYaw = target.Yaw;
                 spawnCount++;
 
                 MinigameCharacterView spawned = ghost; // callback guard: ghost may be replaced
@@ -228,26 +240,22 @@ namespace MoonlightTogether
                 return;
             }
 
-            // Smooth toward the 20Hz target; snap if the peer teleported (room change, warp).
-            // The peer data is a staircase (20 snapshots/s of continuous motion) — chase it too
-            // eagerly and the ghost moves in visible bursts. Yaw is critically damped, and Y gets
-            // a deadband: the sender's CharacterController micro-adjusts height while turning on
-            // uneven ground, which otherwise reads as a head bob on the ghost.
-            Vector3 current = ghost.Character.transform.position;
-            if (Vector3.Distance(current, target.Pos) > 8f)
+            // Interpolated playback: find the two snapshots straddling (now - InterpDelay) and
+            // glide between them — exact positions, continuous yaw, no chasing. Snap on teleports.
+            float renderAt = Time.time - InterpDelay;
+            Snap older = snaps[0], newer = snaps[snaps.Count - 1];
+            for (int i = snaps.Count - 1; i >= 0; i--)
             {
-                ghost.Character.transform.position = target.Pos;
+                if (snaps[i].At <= renderAt) { older = snaps[i]; newer = snaps[Mathf.Min(i + 1, snaps.Count - 1)]; break; }
             }
-            else
-            {
-                Vector3 next = Vector3.Lerp(current, target.Pos, 12f * Time.deltaTime);
-                next.y = Mathf.Abs(target.Pos.y - current.y) > 0.4f
-                    ? Mathf.Lerp(current.y, target.Pos.y, 12f * Time.deltaTime)
-                    : Mathf.Lerp(current.y, target.Pos.y, 2f * Time.deltaTime);
-                ghost.Character.transform.position = next;
-            }
-            ghostYaw = Mathf.SmoothDampAngle(ghostYaw, target.Yaw, ref ghostYawVelocity, 0.09f);
-            ghost.Character.transform.rotation = Quaternion.Euler(0f, ghostYaw, 0f);
+            float span = newer.At - older.At;
+            float k = span > 0.0001f ? Mathf.Clamp01((renderAt - older.At) / span) : 1f;
+
+            if (Vector3.Distance(older.P.Pos, newer.P.Pos) > 8f) k = 1f; // teleport: no tweening across it
+            Vector3 pos = Vector3.LerpUnclamped(older.P.Pos, newer.P.Pos, k);
+            float yaw = Mathf.LerpAngle(older.P.Yaw, newer.P.Yaw, k);
+            ghost.Character.transform.position = pos;
+            ghost.Character.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
 
             if (ghostAnim == null) return;
             var lib = AddressableLibrary<AnimatorParameterLibrary>.Instance;
@@ -279,6 +287,7 @@ namespace MoonlightTogether
             {
                 hasTarget = false;
                 hasPeerLook = false;
+                snaps.Clear();
             }
         }
 
