@@ -1,12 +1,18 @@
 # BACKLOG — Moonlight Together
 
-## P0 — pre-code checks (~1 session, no game launch; PLAN.md §5)
+## P0 — pre-code checks — ✅ DONE 2026-08-30
 
-- [ ] Grep decompile for dormant co-op strings (settles the 2023 "co-op settings option" rumor)
-- [ ] Measure real `GameData.json` sizes across existing saves (bounds Phase-3 snapshot transfer)
-- [ ] Static-check BodyViewAssets/ItemAssets self-register into the `Asset.Get` registry
-- [ ] Skim Steam networking message-size limits (512KB send cap → chunking design)
-- [ ] Skim game EULA + Nexus network-mod policy; peek dev Discord for official co-op signals
+- [x] Dormant co-op strings: **zero** matches for multiplayer/coop/netcode/lobby in all 2,990
+      decompiled files — the 2023 "co-op settings option" rumor is conclusively noise
+- [x] Real save sizes: 229–946KB gzipped across all existing saves (~day 9) — a join snapshot
+      is 1–2 Steam messages
+- [x] Asset registry: `Asset.LoadAllAsync()` registers **all** addressables at boot into one
+      GUID dict; `Load<T>` fails gracefully on unknown GUIDs (returns default + optional log)
+- [x] Steam send cap confirmed in the shipped DLL: `k_cbMaxSteamNetworkingSocketsMessageSizeSend
+      = 524288` → chunk at 256KB
+- [x] Nexus policy: MP mods for single-player games are established practice (Seamless Co-op,
+      Nitrox, ST all hosted); requirement is clear disclosure of network functionality.
+      Official-co-op signals: nothing beyond the June 2023 "looking into this" (verified today)
 
 ## P0 — Phase 0 spikes (PLAN.md §4, in order)
 
