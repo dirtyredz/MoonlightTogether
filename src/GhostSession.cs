@@ -53,6 +53,14 @@ namespace MoonlightTogether
         private bool hasPeerLook;
         private float lastPacketAt = -999f;
 
+        // Version handshake: no ghost until a COMPATIBLE Hello arrives; a mismatch (or a peer
+        // that sends presence but never a Hello — an older mod build) refuses once, clearly.
+        private bool helloOk;
+        private bool helloRefused;
+        private float nextHelloSend;
+        private float firstPresenceAt = -1f;
+        private const float HelloGraceSeconds = 6f;
+
         private SerializedGuid peerHeldGuid;
         private SerializedGuid appliedHeldGuid;
         private float nextHeldRetry;
@@ -67,19 +75,51 @@ namespace MoonlightTogether
             MoonlightTogetherPlugin.Log.LogInfo($"{tag} Session started ({transport.Describe()}).");
         }
 
+        /// <summary>Mod version for the handshake; the Debug cfg override lets one local
+        /// instance fake a mismatch so the refusal path is testable solo.</summary>
+        private static string MyModVersion
+            => string.IsNullOrEmpty(MoonlightTogetherPlugin.FakeVersion.Value)
+                ? MoonlightTogetherPlugin.PluginVersion
+                : MoonlightTogetherPlugin.FakeVersion.Value;
+
         public void Update()
         {
             transport.Poll();
+
+            if (helloRefused) return; // incompatible peer: session is inert
+
+            if (Time.time >= nextHelloSend && !helloOk)
+            {
+                nextHelloSend = Time.time + 2f;
+                transport.Send(Protocol.EncodeHello(MyModVersion, Application.version), reliable: true);
+            }
+
+            // Presence flowing but no Hello for a while = a mod build that predates the handshake.
+            if (!helloOk && hasTarget && firstPresenceAt > 0f && Time.time - firstPresenceAt > HelloGraceSeconds)
+            {
+                Refuse($"peer sent no version handshake (mod older than {MoonlightTogetherPlugin.PluginVersion}?)");
+                return;
+            }
+
             SendPresence();
             DriveGhost();
 
             // While not yet connected, surface the transport's counters so "no ghost" is
             // diagnosable from the log (packets flowing or not).
-            if (!hasTarget && Time.time >= nextDiagLog)
+            if ((!hasTarget || !helloOk) && Time.time >= nextDiagLog)
             {
                 nextDiagLog = Time.time + 5f;
-                MoonlightTogetherPlugin.Log.LogInfo($"{tag} Waiting for peer... {transport.Describe()}");
+                MoonlightTogetherPlugin.Log.LogInfo(
+                    $"{tag} Waiting for peer... handshake {(helloOk ? "OK" : "pending")}, {transport.Describe()}");
             }
+        }
+
+        private void Refuse(string reason)
+        {
+            helloRefused = true;
+            DespawnGhost();
+            MoonlightTogetherPlugin.Log.LogWarning(
+                $"{tag} VERSION MISMATCH - session refused: {reason}. Both players need the same mod and game version.");
         }
 
         private float nextDiagLog;
@@ -149,8 +189,26 @@ namespace MoonlightTogether
                 target = p;
                 hasTarget = true;
                 lastPacketAt = Time.time;
+                if (firstPresenceAt < 0f) firstPresenceAt = Time.time;
                 snaps.Add(new Snap(Time.time, p));
                 if (snaps.Count > 64) snaps.RemoveAt(0);
+            }
+            else if (Protocol.TryDecodeHello(data, out string peerMod, out string peerGame))
+            {
+                if (helloOk || helloRefused) return;
+                if (peerMod != MyModVersion)
+                {
+                    Refuse($"their mod {peerMod} vs ours {MyModVersion}");
+                }
+                else if (peerGame != Application.version)
+                {
+                    Refuse($"their game {peerGame} vs ours {Application.version}");
+                }
+                else
+                {
+                    helloOk = true;
+                    MoonlightTogetherPlugin.Log.LogInfo($"{tag} Handshake OK (mod {peerMod}, game {peerGame}).");
+                }
             }
             else if (Protocol.TryDecodeAppearance(data, out Protocol.Appearance look))
             {
@@ -207,6 +265,8 @@ namespace MoonlightTogether
                 }
                 return;
             }
+
+            if (!helloOk) return; // no ghost until versions are confirmed compatible
 
             if (ghost == null)
             {

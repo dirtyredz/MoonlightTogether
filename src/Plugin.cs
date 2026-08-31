@@ -26,6 +26,7 @@ namespace MoonlightTogether
         internal static ConfigEntry<KeyCode> LanGhostKey;
         internal static ConfigEntry<KeyCode> SteamGhostKey;
         internal static ConfigEntry<string> DisplayName;
+        internal static ConfigEntry<string> FakeVersion;
 
         private void Awake()
         {
@@ -52,6 +53,9 @@ namespace MoonlightTogether
             DisplayName = Config.Bind(
                 "Session", "DisplayName", "Vampire",
                 "Name shown on your ghost's nameplate in your friends' games.");
+            FakeVersion = Config.Bind(
+                "Debug", "FakeVersion", "",
+                "Debug only: pretend to be this mod version in the handshake (empty = real). Set in ONE instance to test the mismatch refusal.");
 
             // Multiplayer must keep simulating when the window loses focus — a throttled
             // background instance both renders its ghost at a crawl and starves the peer of

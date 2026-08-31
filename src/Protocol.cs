@@ -22,6 +22,7 @@ namespace MoonlightTogether
             ActionEvent = 2, // one-shot animation trigger (harvest, ...) — fired on transitions
             Appearance = 3,  // display name + body-view guid + customization item guids — periodic
             HeldItem = 4,    // grabbed-item guid (empty = hands free) — on change + periodic
+            Hello = 5,       // mod + game version handshake — repeated until acknowledged-by-behavior
         }
 
         [Flags]
@@ -137,6 +138,40 @@ namespace MoonlightTogether
             p = new Presence(pos, yaw, speed, flags, ReadGuid(r), ReadGuid(r));
             return true;
         }
+
+        public static byte[] EncodeHello(string modVersion, string gameVersion)
+        {
+            using var ms = new MemoryStream(40);
+            using var w = new BinaryWriter(ms);
+            WriteHeader(w, MsgType.Hello);
+            WriteShortString(w, modVersion);
+            WriteShortString(w, gameVersion);
+            return ms.ToArray();
+        }
+
+        public static bool TryDecodeHello(byte[] data, out string modVersion, out string gameVersion)
+        {
+            modVersion = gameVersion = null;
+            if (Classify(data) != MsgType.Hello) return false;
+            try
+            {
+                using var r = new BinaryReader(new MemoryStream(data, 4, data.Length - 4));
+                modVersion = ReadShortString(r);
+                gameVersion = ReadShortString(r);
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        private static void WriteShortString(BinaryWriter w, string s)
+        {
+            byte[] bytes = System.Text.Encoding.UTF8.GetBytes(s ?? "");
+            w.Write((byte)Math.Min(bytes.Length, 64));
+            w.Write(bytes, 0, Math.Min(bytes.Length, 64));
+        }
+
+        private static string ReadShortString(BinaryReader r)
+            => System.Text.Encoding.UTF8.GetString(r.ReadBytes(r.ReadByte()));
 
         public static byte[] EncodeHeldItem(SerializedGuid itemGuid)
         {

@@ -32,6 +32,16 @@ Both players: game running with the mod, full game (not demo), Steam friends.
 - [ ] Either side presses the key → clean leave; the other side's ghost despawns in ~3s
 - [ ] Record: NAT traversal (different networks) works without any port forwarding
 
+### Version-handshake round
+
+Match path (normal): two instances, LanGhostKey (') in both.
+- [ ] Log shows `Handshake OK (mod 0.1.0, game ...)` on both sides, then ghosts appear as usual
+
+Mismatch path: set `[Debug] FakeVersion = 9.9.9` in ONE instance's cfg, restart it, session up.
+- [ ] Both logs show `VERSION MISMATCH - session refused: their mod ... vs ours ...`
+- [ ] NO ghost ever spawns on either side; session is inert (no packet spam in the log)
+- [ ] Clear `FakeVersion` again afterwards (empty string) and confirm ghosts return
+
 ### Held-tool round — ✅ PASSED 2026-08-31 (round 3)
 
 Ghost holds the peer's tool (`Ghost now holds 'Item_Tool_Shovel1_Rusty'`); locator found by
