@@ -30,7 +30,9 @@ namespace MoonlightTogether
         {
             if (view != View.Hidden) { view = View.Hidden; return; }
             invited.Clear();
-            view = SteamLobby.Instance != null && SteamLobby.Instance.IsActive ? View.ConfirmStop : View.Connecting;
+            bool anySession = GhostSession.Active != null
+                || (SteamLobby.Instance != null && SteamLobby.Instance.IsActive);
+            view = anySession ? View.ConfirmStop : View.Connecting;
         }
 
         internal void HideAfterJoin() => view = View.Hidden;
@@ -65,6 +67,16 @@ namespace MoonlightTogether
                 case View.Connecting: DrawConnecting(); break;
                 case View.Friends: DrawFriends(); break;
                 case View.ConfirmStop: DrawConfirmStop(); break;
+            }
+
+            // DevMode: drive the LAN loopback session through the same UI as the real thing.
+            if (view != View.ConfirmStop && MoonlightTogetherPlugin.DevMode.Value && LanGhostSpike.Instance != null)
+            {
+                if (GUILayout.Button("DevMode: host/join local (LAN) session"))
+                {
+                    LanGhostSpike.Instance.ToggleSession();
+                    view = View.Hidden;
+                }
             }
             GUI.DragWindow();
         }
@@ -132,7 +144,8 @@ namespace MoonlightTogether
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Yes, stop"))
             {
-                SteamLobby.Instance?.StopSession();
+                if (SteamLobby.Instance != null && SteamLobby.Instance.IsActive) SteamLobby.Instance.StopSession();
+                else LanGhostSpike.Instance?.StopSession();
                 view = View.Hidden;
             }
             if (GUILayout.Button("No, keep playing")) view = View.Hidden;

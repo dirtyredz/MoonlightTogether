@@ -7,7 +7,7 @@
     <!-- Prerelease convention: bump the patch on EVERY distributed test zip so the second
          machine's build is identifiable (zip name, log line, HUD) and the version handshake
          refuses a forgotten update loudly. Jump to 1.0.0 at the Nexus release. -->
-    <Version>0.1.7</Version>
+    <Version>0.1.8</Version>
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
     <ModDeployPath>$(MoonlightPeaksPluginDeployPath)\MoonlightTogether</ModDeployPath>
     <!-- The game ships its own copies of every assembly below; never copy them next to the plugin. -->
