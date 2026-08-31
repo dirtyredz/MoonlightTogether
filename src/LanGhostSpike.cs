@@ -22,6 +22,7 @@ namespace MoonlightTogether
         private MinigameCharacterView ghost;
         private Animator ghostAnim; // the inner Unity Animator, driven directly (see spawn)
         private float ghostYaw;
+        private float ghostYawVelocity;
         private bool ghostReady;
         private string appliedLookKey;
 
@@ -219,11 +220,24 @@ namespace MoonlightTogether
             }
 
             // Smooth toward the 20Hz target; snap if the peer teleported (room change, warp).
+            // The peer data is a staircase (20 snapshots/s of continuous motion) — chase it too
+            // eagerly and the ghost moves in visible bursts. Yaw is critically damped, and Y gets
+            // a deadband: the sender's CharacterController micro-adjusts height while turning on
+            // uneven ground, which otherwise reads as a head bob on the ghost.
             Vector3 current = ghost.Character.transform.position;
-            ghost.Character.transform.position = Vector3.Distance(current, target.Pos) > 8f
-                ? target.Pos
-                : Vector3.Lerp(current, target.Pos, 12f * Time.deltaTime);
-            ghostYaw = Mathf.MoveTowardsAngle(ghostYaw, target.Yaw, 540f * Time.deltaTime);
+            if (Vector3.Distance(current, target.Pos) > 8f)
+            {
+                ghost.Character.transform.position = target.Pos;
+            }
+            else
+            {
+                Vector3 next = Vector3.Lerp(current, target.Pos, 12f * Time.deltaTime);
+                next.y = Mathf.Abs(target.Pos.y - current.y) > 0.4f
+                    ? Mathf.Lerp(current.y, target.Pos.y, 12f * Time.deltaTime)
+                    : Mathf.Lerp(current.y, target.Pos.y, 2f * Time.deltaTime);
+                ghost.Character.transform.position = next;
+            }
+            ghostYaw = Mathf.SmoothDampAngle(ghostYaw, target.Yaw, ref ghostYawVelocity, 0.09f);
             ghost.Character.transform.rotation = Quaternion.Euler(0f, ghostYaw, 0f);
 
             if (ghostAnim == null) return;
