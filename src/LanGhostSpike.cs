@@ -36,6 +36,7 @@ namespace MoonlightTogether
         private bool hasPeerLook;
         private float lastPacketAt;
         private float nextStatusLog;
+        private int spawnCount;
 
         private void Update()
         {
@@ -181,9 +182,17 @@ namespace MoonlightTogether
                 // (docs/GOTCHAS.md). The peer's true turn speed is already in the yaw stream.
                 ghost.Character.ClearLookAt();
                 ghost.Character.enabled = false;
-                ghostAnim = ghost.GetComponentInChildren<Animator>(true);
+                // The exact animator the game's wrapper drives — never guess with
+                // GetComponentInChildren (the rig can contain more than one Animator).
+                var animField = typeof(MinigameCharacterAnimator).GetField("animator",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                ghostAnim = animField?.GetValue(ghost.Animator) as Animator;
+                int animCount = ghost.GetComponentsInChildren<Animator>(true).Length;
+                MoonlightTogetherPlugin.Log.LogInfo(
+                    $"[LanGhost] Rig: wrapper animator {(ghostAnim != null ? "resolved" : "NULL")}, {animCount} Animator(s) in hierarchy.");
                 ghost.Animator.enabled = false;
                 ghostYaw = target.Yaw;
+                spawnCount++;
 
                 MinigameCharacterView spawned = ghost; // callback guard: ghost may be replaced
                 void OnReady()
@@ -252,9 +261,10 @@ namespace MoonlightTogether
 
             if (Time.time >= nextStatusLog)
             {
-                nextStatusLog = Time.time + 5f;
+                nextStatusLog = Time.time + 2f;
                 MoonlightTogetherPlugin.Log.LogInfo(
-                    $"[LanGhost] Ghost at {target.Pos}, speed {target.Speed:F1}, flags {target.Flags}.");
+                    $"[LanGhost] target speed {target.Speed:F2}, animator Speed {ghostAnim.GetFloat(lib.Speed.AssetName):F2}, " +
+                    $"animator enabled {ghostAnim.enabled}, culling {ghostAnim.cullingMode}, spawns so far {spawnCount}, flags {target.Flags}.");
             }
         }
 
