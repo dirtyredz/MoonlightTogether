@@ -171,6 +171,12 @@ namespace MoonlightTogether
                     MonoBehaviourSingleton<RoomContainers>.Instance.Objects);
                 ghost.transform.position = target.Pos;
                 ghost.Character.transform.position = target.Pos;
+                // Do NOT use MinigameCharacter's look system for network ghosts: its per-frame
+                // smoothing desyncs the head from the body and its up-alignment math can spin
+                // the rig 360 under a rotated room container (docs/GOTCHAS.md). We rotate the
+                // transform ourselves; the peer's true turn speed is already in the yaw stream.
+                ghost.Character.ClearLookAt();
+                ghost.Character.enabled = false;
 
                 MinigameCharacterView spawned = ghost; // callback guard: ghost may be replaced
                 void OnReady()
@@ -211,7 +217,8 @@ namespace MoonlightTogether
             ghost.Character.transform.position = Vector3.Distance(current, target.Pos) > 8f
                 ? target.Pos
                 : Vector3.Lerp(current, target.Pos, 12f * Time.deltaTime);
-            ghost.Character.LookAtDirection(Quaternion.Euler(0f, target.Yaw, 0f) * Vector3.forward, LookAtType.Full);
+            ghost.Character.transform.rotation = Quaternion.RotateTowards(
+                ghost.Character.transform.rotation, Quaternion.Euler(0f, target.Yaw, 0f), 540f * Time.deltaTime);
 
             var lib = AddressableLibrary<AnimatorParameterLibrary>.Instance;
             ghost.Animator.SetFloat(lib.Speed, target.Speed);

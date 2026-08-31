@@ -5,6 +5,14 @@ research pass; grows with the project.
 
 ## Found in-game (spike rounds 1–2, 2026-08-30)
 
+- **Never drive a network ghost's facing through `MinigameCharacter.LookAtDirection`.** It is a
+  smoothing system: each call re-reads the head bone and chases the target with its own
+  turn-speed assets → the ghost's head turns at the wrong rate vs the sender; and its body-turn
+  up-alignment mixes world and local rotation (`localRotation.y` set from a world angle) → under
+  a rotated room container the rig randomly spins 360°. For puppets driven by remote yaw:
+  `Character.ClearLookAt()`, disable the `MinigameCharacter` component, and
+  `Quaternion.RotateTowards` the transform yourself — the sender's true turn speed is already in
+  the yaw stream.
 - **`PlayerStateMachine.CurrentState` only names the OUTER machine.** Activities are nested:
   while fishing, the top level reads `PlayerInteractionStateMachine`; the actual activity is
   levels down. Walk `(current as StateMachine)?.CurrentState` to the leaf and match on the
