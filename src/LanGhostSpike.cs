@@ -22,6 +22,8 @@ namespace MoonlightTogether
         private ITransport transport;
         private MinigameCharacterView ghost;
         private Animator ghostAnim; // the inner Unity Animator, driven directly (see spawn)
+        private int idleStateHash;  // captured at spawn; the deadlock-rescue target
+        private float stoppedSince = -1f;
         private bool ghostReady;
         private string appliedLookKey;
 
@@ -199,9 +201,6 @@ namespace MoonlightTogether
                 var animField = typeof(MinigameCharacterAnimator).GetField("animator",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                 ghostAnim = animField?.GetValue(ghost.Animator) as Animator;
-                GhostWriteTracer.Traced = ghostAnim;
-                MoonlightTogetherPlugin.Log.LogInfo(
-                    $"[LanGhost] Rig: wrapper animator {(ghostAnim != null ? "resolved" : "NULL")}, wrappers ENABLED, tracer armed.");
                 spawnCount++;
 
                 MinigameCharacterView spawned = ghost; // callback guard: ghost may be replaced
@@ -209,6 +208,8 @@ namespace MoonlightTogether
                 {
                     if (ghost != spawned) return;
                     ghostReady = true;
+                    // The ghost spawns idle — remember that state as the deadlock-rescue target.
+                    if (ghostAnim != null) idleStateHash = ghostAnim.GetCurrentAnimatorStateInfo(0).shortNameHash;
                     GhostNameplate.Attach(ghost.Character.transform,
                         hasPeerLook && !string.IsNullOrEmpty(peerLook.Name) ? peerLook.Name : "Friend");
                 }
@@ -266,6 +267,25 @@ namespace MoonlightTogether
             float currentSpeed = ghostAnim.GetFloat(lib.Speed.AssetName);
             ghostAnim.SetFloat(lib.Speed.AssetName, target.Speed,
                 target.Speed >= currentSpeed ? 0.08f : 0.3f, Time.deltaTime);
+
+            // Deadlock rescue: the locomotion state's clip speed is multiplied by Speed, and the
+            // controller has no self-exit at Speed 0 — a stopped ghost freezes mid-stride (proven:
+            // stateTime pinned at 0.34 while anim.speed=1). When the peer has clearly stopped and
+            // the ghost is stuck outside idle, command the transition ourselves.
+            if (target.Speed < 0.1f)
+            {
+                if (stoppedSince < 0f) stoppedSince = Time.time;
+                if (Time.time - stoppedSince > 0.45f && idleStateHash != 0
+                    && ghostAnim.GetCurrentAnimatorStateInfo(0).shortNameHash != idleStateHash)
+                {
+                    ghostAnim.CrossFade(idleStateHash, 0.25f);
+                    MoonlightTogetherPlugin.Log.LogInfo("[LanGhost] Rescue CrossFade to idle (stopped but stuck in a scaled state).");
+                }
+            }
+            else
+            {
+                stoppedSince = -1f;
+            }
             ghostAnim.SetBool(lib.IsSitting, (target.Flags & Protocol.StateFlags.Sitting) != 0);
             ghostAnim.SetBool(lib.IsFishing, (target.Flags & Protocol.StateFlags.Fishing) != 0);
             ghostAnim.SetBool(lib.IsBroomRiding, (target.Flags & Protocol.StateFlags.BroomRiding) != 0);
@@ -287,7 +307,8 @@ namespace MoonlightTogether
             if (ghost != null) Object.Destroy(ghost.gameObject);
             ghost = null;
             ghostAnim = null;
-            GhostWriteTracer.Traced = null;
+            idleStateHash = 0;
+            stoppedSince = -1f;
             ghostReady = false;
             appliedLookKey = null;
             if (!keepPeer)
