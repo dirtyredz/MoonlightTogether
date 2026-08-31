@@ -1,0 +1,22 @@
+# CLAUDE.md — working on Moonlight Together
+
+Multiplayer mod for Moonlight Peaks, currently in **planning/feasibility**. Orientation:
+[README.md](README.md) → [PLAN.md](PLAN.md) → [STRUCTURE.md](STRUCTURE.md) + `docs/`.
+
+## Conventions (inherits the workspace's)
+
+- Plugin `.cs` flat in `src/` — no `src/MoonlightTogether/` nesting.
+- Version lives in the csproj `<Version>` only, bumped only when publishing; never hardcoded.
+- Commit identity: `dirtyredz <7119499+dirtyredz@users.noreply.github.com>`.
+- Decompiled game code is referenced from `~\decompiled\MoonlightPeaks`, never
+  committed.
+- Read-before-you-code gates (workspace root guides): UI → `10`/`17`; saves → `11`.
+
+## Project-specific rules
+
+- **The `ITransport` seam is sacred** — no Steamworks call outside `SteamTransport.cs`, so the
+  LAN dev transport and tests stay possible.
+- **Phase boundaries are real**: Phase 1–2 code must not read or write world state beyond the
+  local player's own presence data. If a change needs world state, it belongs to Phase 3 and a
+  decision in `docs/DECISIONS.md`.
+- This repo is gated (pre-push structure review). Commit freely; review fires at push.

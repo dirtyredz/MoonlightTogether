@@ -1,0 +1,46 @@
+# GOTCHAS — Moonlight Together
+
+Non-obvious traps. Seeded from workspace-wide modding experience + the 2026-08-30 decompile
+research pass; grows with the project.
+
+## Found in the decompile (research pass)
+
+- **Never clone the `PlayerView` prefab.** Its `Awake` steals the `MonoBehaviourSingleton`,
+  and duplicate GUID registration makes `EntityBehaviour.AddEntityToDictionary` unregister
+  **and destroy** the previously registered object — i.e. parts of the real player. Use
+  `MinigameCharacterView` with `setupEntityComponents:false`.
+- **Never call `SteamAPI.Init()`** — the game's `SteamManager` already did; a second call
+  throws "Tried to Initialize the SteamAPI twice". Gate on `SteamManager.Initialized` and let
+  its `Update()` pump `RunCallbacks` for you.
+- **Never feed peer bytes to the game's serializer.** `SerializationUtility` uses
+  `TypeNameHandling.Auto` — arbitrary-type instantiation gadget. Mod-owned wire format only.
+- **Never call `ItemView.TriggerEquip` for a puppet's held tool** — it mutates the *local*
+  player's animator and fires game-wide EventBus signals. Raw-instantiate the visual and
+  parent it to `puppetBody.Locators.ItemGrabLocator` manually.
+- **Every character view dies on room switch.** `GameSwitchRoomState` runs
+  `ViewsCollection.ClearAll()` + `EntityBehaviour.CleanupInstances()` per switch — ghosts must
+  respawn on `EventBus.OnRoomLoaded`, gated on `(roomGuid, instanceGuid)` match.
+- **Two local instances share one SteamID** — Steam P2P cannot distinguish them. Solo dev
+  needs the LAN loopback transport; real P2P testing needs a second account on a second
+  machine (Family Sharing does not allow simultaneous play).
+- **`MinigameCharacterView.Setup(null, …)` subscribes to the local player's talk events** —
+  the ghost will lip-flap when *you* talk. Cosmetic; strip observers later.
+- **Forms are tools.** Bat/cat form = equipping a `FormToolAsset`, which writes
+  `persistence.BodyView`. Sync the BodyView GUID; never reuse `FormToolView` (hardwired to
+  the `PlayerView` singleton).
+
+## Workspace-wide / environment
+
+- **Two-instance testing is restricted.** Steam blocks launching a second instance of the same
+  app under one account, and Steam P2P needs two logged-in accounts. Plan around it: LAN/
+  loopback transport for solo dev, real Steam P2P tested with a second account/PC.
+- **`StateMachine.OnDeactivate` is empty** (workspace-wide gotcha) — read live `CurrentState`,
+  never rely on substate exit events. Matters for mirroring player state onto ghosts.
+- **Rewired owns input** — a spawned player-look puppet must never end up bound to input, or
+  both characters move. Strip input components on spawn (see puppet spike).
+- **`CameraPlayerFollower` will chase the wrong body** if a puppet keeps camera-target
+  components — strip them (same class of bug as the Far Sight camera gotcha in the workspace).
+- **ilspycmd is pinned to 9.1.0.7988** — 10.x/11.x need the .NET 10 runtime (not installed).
+  Don't `dotnet tool update -g ilspycmd`.
+- **Decompiled game code never enters the repo** (`.gitignore` blocks `decompiled/`); the
+  browsable decompile lives at `~\decompiled\MoonlightPeaks`.
