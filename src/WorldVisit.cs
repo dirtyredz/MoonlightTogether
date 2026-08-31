@@ -55,11 +55,11 @@ namespace MoonlightTogether
         private float nextMenuPoll;
         private float requestTimeoutAt;
         private float nextRequestRetry;
-        private bool cleanupDone;
+        private float nextCleanupSweep;
 
         private void Update()
         {
-            RunStartupCleanup();
+            RunCleanupSweep();
             ResubscribeIfSessionChanged();
 
             if (UnityEngine.Input.GetKeyDown(MoonlightTogetherPlugin.VisitKey.Value)) HandleVisitKey();
@@ -393,18 +393,23 @@ namespace MoonlightTogether
                 string.IsNullOrEmpty(existing) ? guid.ToString() : existing + ";" + guid;
         }
 
-        private void RunStartupCleanup()
+        /// <summary>
+        /// Continuous borrowed-slot cleanup — not just at startup. A guest can leave the
+        /// borrowed world through the game's OWN quit (or close the game), bypassing the
+        /// go-home/kick delete paths; the slot must never sit in the save list until a restart.
+        /// Never sweeps mid-flow (stage guard) so a freshly staged slot can't be deleted
+        /// before it loads.
+        /// </summary>
+        private void RunCleanupSweep()
         {
-            if (cleanupDone) return;
-            string list = MoonlightTogetherPlugin.VisitCleanupList.Value;
-            if (string.IsNullOrEmpty(list))
-            {
-                cleanupDone = true;
-                return;
-            }
-            if (PersistenceService.Instance == null) return; // services not up yet; retry next frame
+            if (Time.time < nextCleanupSweep) return;
+            nextCleanupSweep = Time.time + 5f;
 
-            cleanupDone = true;
+            if (stage != Stage.Idle) return;
+            string list = MoonlightTogetherPlugin.VisitCleanupList.Value;
+            if (string.IsNullOrEmpty(list)) return;
+            if (PersistenceService.Instance == null) return; // services not up yet
+
             var keep = new List<string>();
             foreach (string s in list.Split(';'))
             {
