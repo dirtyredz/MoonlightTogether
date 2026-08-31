@@ -81,7 +81,9 @@ namespace MoonlightTogether
             host.AddComponent<SteamLobby>();
             host.AddComponent<WorldVisit>();
 
-            new Harmony(PluginGuid).PatchAll(typeof(VisitGuard));
+            var harmony = new Harmony(PluginGuid);
+            harmony.PatchAll(typeof(VisitGuard));
+            harmony.PatchAll(typeof(VisitDiagnostics));
 
             Log.LogInfo($"{PluginName} {PluginVersion} loaded. Keys - ghost: {GhostKey.Value}, appearance: {AppearanceKey.Value}, " +
                 $"lobby probe: {LobbyProbeKey.Value}, state mirror: {StateMirrorKey.Value}, LAN ghost: {LanGhostKey.Value}, " +
