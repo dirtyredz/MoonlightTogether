@@ -32,12 +32,16 @@ Both players: game running with the mod, full game (not demo), Steam friends.
 - [ ] Either side presses the key → clean leave; the other side's ghost despawns in ~3s
 - [ ] Record: NAT traversal (different networks) works without any port forwarding
 
-### Held-tool round — ✅ PASSED 2026-08-31 (screenshot-confirmed)
+### Held-tool round — retest (round 1 FAILED silently; fix + full logging deployed)
 
-Ghost held the peer's pickaxe in a proper grip; refactored GhostSession working over the
-hardened LAN transport (SIO_UDP_CONNRESET fix); nameplates + peer looks confirmed again,
-alongside bat-form play. Residual checks for a later round: stow/swap-tools churn, and
-double-equip sanity.
+Round 1: transport fix ✅ (ghosts/looks/nameplates back), but the ghost did NOT hold the
+peer's tool — the failure was silent. Round 2 build fetches the rig instance for the grab
+locator and logs every branch (`Sending held item` / `Held-item visual loading` /
+`Ghost now holds` / warnings).
+
+- [ ] Grab a tool in one instance → other's log shows the send + apply chain → ghost holds it
+- [ ] Stow → hands empty; swap tools → follows without orphans
+- [ ] If it still fails, the log now names the exact branch — paste it
 
 ### Phase-1 integration round (appearance + rooms + nameplates)
 
