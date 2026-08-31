@@ -70,6 +70,20 @@ namespace MoonlightTogether
         /// <summary>The one live session, if any — how WorldVisit reaches the wire.</summary>
         internal static GhostSession Active { get; private set; }
 
+        /// <summary>Human-readable session state for the on-screen HUD — the missing feedback
+        /// that made testers kill working sessions by retrying.</summary>
+        internal string StatusLine()
+        {
+            if (helloRefused) return "session refused: version mismatch";
+            if (!helloOk) return "connecting... (handshake pending)";
+            string peer = hasPeerLook && !string.IsNullOrEmpty(peerLook.Name) ? peerLook.Name : "friend";
+            if (!WorldReady()) return $"connected to {peer} - load a save to appear to them";
+            if (!hasTarget || Time.time - lastPacketAt >= PeerTimeout)
+                return $"connected to {peer} - waiting for them to load a save";
+            if (!target.SameRoomAs(MyRoomPresence())) return $"{peer} is in another area - meet up to see each other";
+            return $"{peer} is here";
+        }
+
         // World-snapshot transfer (visiting): request/response events + chunk reassembly.
         public event Action OnWorldRequested;
         public event Action<byte[]> OnWorldBlobReceived;
