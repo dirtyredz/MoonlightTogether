@@ -49,6 +49,11 @@ namespace MoonlightTogether
                 "Session", "DisplayName", "Vampire",
                 "Name shown on your ghost's nameplate in your friends' games.");
 
+            // Multiplayer must keep simulating when the window loses focus — a throttled
+            // background instance both renders its ghost at a crawl and starves the peer of
+            // presence packets (the source of the "spazzing half-walk" in two-instance tests).
+            Application.runInBackground = true;
+
             var host = new GameObject("MoonlightTogetherSpikes");
             DontDestroyOnLoad(host);
             host.AddComponent<GhostSpike>();

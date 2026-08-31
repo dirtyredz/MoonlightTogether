@@ -5,6 +5,11 @@ research pass; grows with the project.
 
 ## Found in-game (spike rounds 1–2, 2026-08-30)
 
+- **The game pauses/throttles when unfocused — set `Application.runInBackground = true`.**
+  A backgrounded instance runs Update at a crawl: its own ghost renders as a stuck, jittering
+  half-walk pose, and it starves the peer of presence packets (stale bursty targets → spins,
+  desyncs). Diagnosed via the 2s telemetry: 0.12s Speed damping taking ~6s to converge = the
+  Update loop barely running. Any multiplayer build must force run-in-background.
 - **Damp every animator float you replay from the network.** The sender's rig feeds `Speed` a
   per-frame smooth value; applying 20Hz packet values raw makes the walk/idle blend pop —
   visible as a head bob on every start, stop, and turn. Use
