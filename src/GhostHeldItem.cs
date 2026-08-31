@@ -22,6 +22,46 @@ namespace MoonlightTogether
             follower.Snap();
         }
 
+        /// <summary>
+        /// Where a ghost holds things. The minigame puppet rig ships with its
+        /// BodyViewAsset.Locators UNWIRED (puppets never hold items in the minigames), so
+        /// cascade: any wired locator component → a transform named like the grab locator →
+        /// the right-hand bone (the skeleton is shared with the player rig, so the named node
+        /// usually exists even where the wiring doesn't).
+        /// </summary>
+        internal static Transform FindGrabLocator(Minigames.Core.MinigameCharacterView ghost, string tag)
+        {
+            foreach (BodyViewAsset rig in ghost.GetComponentsInChildren<BodyViewAsset>(true))
+            {
+                if (rig.Locators != null && rig.Locators.ItemGrabLocator != null
+                    && rig.Locators.ItemGrabLocator.IsChildOf(ghost.transform))
+                {
+                    return rig.Locators.ItemGrabLocator;
+                }
+            }
+
+            Transform[] all = ghost.GetComponentsInChildren<Transform>(true);
+            foreach (Transform t in all)
+            {
+                string n = t.name.ToLowerInvariant();
+                if (n.Contains("itemgrab") || n.Contains("grablocator") || n.Contains("item_grab"))
+                {
+                    return t;
+                }
+            }
+            foreach (Transform t in all)
+            {
+                string n = t.name.ToLowerInvariant();
+                if (n.Contains("hand") && (n.Contains("_r") || n.Contains("right") || n.EndsWith(".r")))
+                {
+                    MoonlightTogetherPlugin.Log.LogInfo($"{tag} Grab locator fallback: right-hand bone '{t.name}'.");
+                    return t;
+                }
+            }
+            MoonlightTogetherPlugin.Log.LogWarning($"{tag} No grab locator anywhere on the ghost rig.");
+            return null;
+        }
+
         private void LateUpdate() => Snap();
 
         private void Snap()

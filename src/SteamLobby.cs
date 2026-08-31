@@ -99,13 +99,9 @@ namespace MoonlightTogether
             session?.Update();
         }
 
-        private void TryAutoLoadLastSave()
+        /// <summary>Most recently played save (by meta timestamp — the list itself is unsorted).</summary>
+        internal static GameMetaPersistence FindNewestSave()
         {
-            if (GamePersistence.Instance != null) { autoLoadPending = false; return; } // already in-world
-            var app = FindObjectOfType<AppStateMachine>();
-            if (app == null || !(app.CurrentState is AppMenuStateMachine menu)) return;
-            if (PersistenceService.GameMetaPersistences.Count == 0) return; // list still loading
-
             GameMetaPersistence newest = null;
             foreach (GameMetaPersistence meta in PersistenceService.GameMetaPersistences)
             {
@@ -116,6 +112,17 @@ namespace MoonlightTogether
                     newest = meta;
                 }
             }
+            return newest;
+        }
+
+        private void TryAutoLoadLastSave()
+        {
+            if (GamePersistence.Instance != null) { autoLoadPending = false; return; } // already in-world
+            var app = FindObjectOfType<AppStateMachine>();
+            if (app == null || !(app.CurrentState is AppMenuStateMachine menu)) return;
+            if (PersistenceService.GameMetaPersistences.Count == 0) return; // list still loading
+
+            GameMetaPersistence newest = FindNewestSave();
             if (newest == null) return;
 
             autoLoadPending = false;
@@ -218,8 +225,17 @@ namespace MoonlightTogether
             sessionPeer = peer;
             ConnectPanel.Instance?.HideAfterJoin();
             session = new GhostSession(new SteamTransport(peer), "[SteamGhost]");
-            if (GamePersistence.Instance == null) autoLoadPending = true; // menu takeover
-            if (joinedAsGuest) WorldVisit.QueueAutoVisit(); // "load into MY save": guests travel to the host
+            if (GamePersistence.Instance == null)
+            {
+                // Seamless join: with auto-visit on, skip loading the guest's own world — their
+                // look is read straight from their save FILE and they travel directly.
+                if (joinedAsGuest && MoonlightTogetherPlugin.AutoVisitHost.Value) WorldVisit.QueueSeamlessJoin();
+                else autoLoadPending = true; // menu takeover into their own save (ghost mode)
+            }
+            else if (joinedAsGuest)
+            {
+                WorldVisit.QueueAutoVisit(); // already in-world: classic travel via live capture
+            }
         }
 
         private void Leave()

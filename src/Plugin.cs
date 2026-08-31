@@ -31,6 +31,7 @@ namespace MoonlightTogether
         internal static ConfigEntry<string> DisplayName;
         internal static ConfigEntry<string> FriendSteamId;
         internal static ConfigEntry<bool> AutoVisitHost;
+        internal static ConfigEntry<bool> DevMode;
         internal static ConfigEntry<string> FakeVersion;
         internal static ConfigEntry<string> VisitCleanupList;
 
@@ -38,21 +39,28 @@ namespace MoonlightTogether
         {
             Log = Logger;
 
-            GhostKey = Config.Bind(
-                "Spikes", "GhostKey", KeyCode.F6,
-                "Toggle the offline ghost puppet (spike 0b): spawns a copy of your character walking a circle.");
-            AppearanceKey = Config.Bind(
-                "Spikes", "AppearanceKey", KeyCode.F7,
-                "Toggle the mutated-look puppet (spike 0c): guid round-trip with one item swapped.");
-            LobbyProbeKey = Config.Bind(
-                "Spikes", "LobbyProbeKey", KeyCode.F8,
-                "Run the Steam lobby probe (spike 0a): CreateLobby + rich presence, results in the log.");
-            StateMirrorKey = Config.Bind(
-                "Spikes", "StateMirrorKey", KeyCode.F9,
-                "Toggle the delayed twin (spike 0d): replays your position/speed/state 0.5s late.");
-            LanGhostKey = Config.Bind(
-                "Spikes", "LanGhostKey", KeyCode.F10,
-                "Toggle the LAN ghost session (spike 0e): two game instances on this PC see each other as ghosts over loopback.");
+            DevMode = Config.Bind(
+                "Debug", "DevMode", false,
+                "Enable the developer smoke-test hotkeys (offline puppets, LAN loopback session, probes). Regular play never needs these.");
+
+            if (DevMode.Value)
+            {
+                GhostKey = Config.Bind(
+                    "Spikes", "GhostKey", KeyCode.F6,
+                    "DevMode: toggle the offline ghost puppet (spike 0b).");
+                AppearanceKey = Config.Bind(
+                    "Spikes", "AppearanceKey", KeyCode.F7,
+                    "DevMode: toggle the mutated-look puppet (spike 0c).");
+                LobbyProbeKey = Config.Bind(
+                    "Spikes", "LobbyProbeKey", KeyCode.F8,
+                    "DevMode: run the Steam lobby probe (spike 0a).");
+                StateMirrorKey = Config.Bind(
+                    "Spikes", "StateMirrorKey", KeyCode.F9,
+                    "DevMode: toggle the delayed twin (spike 0d).");
+                LanGhostKey = Config.Bind(
+                    "Spikes", "LanGhostKey", KeyCode.F10,
+                    "DevMode: toggle the LAN loopback ghost session (two instances on one PC).");
+            }
             SteamGhostKey = Config.Bind(
                 "Session", "SteamGhostKey", KeyCode.F11,
                 "Host a Steam ghost session: creates a friends-only lobby and opens the invite overlay. Press again to leave. Invited friends join automatically.");
@@ -82,24 +90,28 @@ namespace MoonlightTogether
 
             var host = new GameObject("MoonlightTogetherSpikes");
             DontDestroyOnLoad(host);
-            host.AddComponent<GhostSpike>();
-            host.AddComponent<AppearanceSpike>();
-            host.AddComponent<LobbyProbe>();
-            host.AddComponent<StateMirrorSpike>();
-            host.AddComponent<LanGhostSpike>();
             host.AddComponent<SteamLobby>();
             host.AddComponent<ConnectPanel>();
             host.AddComponent<SessionHud>();
             host.AddComponent<WorldVisit>();
+            if (DevMode.Value)
+            {
+                host.AddComponent<GhostSpike>();
+                host.AddComponent<AppearanceSpike>();
+                host.AddComponent<LobbyProbe>();
+                host.AddComponent<StateMirrorSpike>();
+                host.AddComponent<LanGhostSpike>();
+            }
 
             var harmony = new Harmony(PluginGuid);
             harmony.PatchAll(typeof(VisitGuard));
             harmony.PatchAll(typeof(VisitDiagnostics));
             harmony.PatchAll(typeof(PauseMenuButton));
 
-            Log.LogInfo($"{PluginName} {PluginVersion} loaded. Keys - ghost: {GhostKey.Value}, appearance: {AppearanceKey.Value}, " +
-                $"lobby probe: {LobbyProbeKey.Value}, state mirror: {StateMirrorKey.Value}, LAN ghost: {LanGhostKey.Value}, " +
-                $"Steam session: {SteamGhostKey.Value}, visit: {VisitKey.Value}.");
+            Log.LogInfo($"{PluginName} {PluginVersion} loaded. Play Together: pause-menu button or {SteamGhostKey.Value}; " +
+                $"visit/go-home: {VisitKey.Value}." +
+                (DevMode.Value ? $" DevMode keys - ghost: {GhostKey.Value}, appearance: {AppearanceKey.Value}, " +
+                    $"probe: {LobbyProbeKey.Value}, mirror: {StateMirrorKey.Value}, LAN: {LanGhostKey.Value}." : ""));
         }
     }
 }

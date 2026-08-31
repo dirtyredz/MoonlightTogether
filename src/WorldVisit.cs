@@ -24,7 +24,16 @@ namespace MoonlightTogether
 
         private Stage stage = Stage.Idle;
         private static bool autoVisitQueued;
+        private static bool seamlessQueued;
+        private EntityCustomizationPersistence myDiskLook;
         private GhostSession subscribed;
+
+        /// <summary>
+        /// Seamless join: guest is at the main menu — read their look straight from their most
+        /// recent save FILE (no own-world load, no double loading screen) and travel directly
+        /// into the host's world.
+        /// </summary>
+        internal static void QueueSeamlessJoin() => seamlessQueued = true;
 
         /// <summary>
         /// Guests joining a session travel to the host's world automatically ("load into MY
@@ -60,6 +69,16 @@ namespace MoonlightTogether
                 GhostSession.Active.RequestWorld();
             }
             if (autoVisitQueued && GhostSession.Active == null) autoVisitQueued = false; // session died first
+
+            if (seamlessQueued)
+            {
+                if (GhostSession.Active == null) { seamlessQueued = false; }
+                else if (stage == Stage.Idle && GamePersistence.Instance == null
+                         && PersistenceService.GameMetaPersistences.Count > 0)
+                {
+                    TryStartSeamlessJoin();
+                }
+            }
 
             // Host dropped while we're standing in their borrowed world: exit to the MAIN MENU
             // with a notice (the manual visit key remains the way to go home to your own save).
@@ -141,6 +160,32 @@ namespace MoonlightTogether
             log.LogInfo("[Visit] Requested the peer's world...");
         }
 
+        private void TryStartSeamlessJoin()
+        {
+            seamlessQueued = false;
+            GameMetaPersistence newest = SteamLobby.FindNewestSave();
+            if (newest == null)
+            {
+                MoonlightTogetherPlugin.Log.LogWarning("[Visit] Seamless join: no saves found - create a character first.");
+                return;
+            }
+
+            GamePersistence own = PersistenceService.Instance.LoadGamePersistenceAsync(newest.Guid).GetAwaiter().GetResult();
+            if (own == null)
+            {
+                MoonlightTogetherPlugin.Log.LogWarning("[Visit] Seamless join: could not read your save - load it manually instead.");
+                return;
+            }
+
+            homeGuid = newest.Guid;
+            myDiskLook = own.EntityCustomizations.FindOrCreate(AddressableLibrary<AssetLibrary>.Instance.PlayerEntity);
+            stage = Stage.AwaitingBlob;
+            requestTimeoutAt = Time.time + 60f;
+            GhostSession.Active.RequestWorld();
+            MoonlightTogetherPlugin.Log.LogInfo(
+                $"[Visit] Seamless join: traveling to the host's world as '{newest.PlayerName}' (look read from your save file).");
+        }
+
         private void ResubscribeIfSessionChanged()
         {
             if (GhostSession.Active == subscribed) return;
@@ -198,10 +243,19 @@ namespace MoonlightTogether
                 return;
             }
 
-            // Identity graft: replace the copy's player look with OURS, captured from our own
-            // still-loaded save, so we walk their world as ourselves.
+            // Identity graft: replace the copy's player look with OURS — captured from the
+            // still-loaded save, or (seamless join) read from the save file at the menu.
             EntityAsset playerEntity = AddressableLibrary<AssetLibrary>.Instance.PlayerEntity;
-            EntityCustomizationPersistence mine = GamePersistence.Instance.EntityCustomizations.FindOrCreate(playerEntity);
+            EntityCustomizationPersistence mine = GamePersistence.Instance != null
+                ? GamePersistence.Instance.EntityCustomizations.FindOrCreate(playerEntity)
+                : myDiskLook;
+            myDiskLook = null;
+            if (mine == null)
+            {
+                log.LogError("[Visit] No source for your own look - aborted.");
+                stage = Stage.Idle;
+                return;
+            }
             EntityCustomizationPersistence theirs = visited.EntityCustomizations.FindOrCreate(playerEntity);
             theirs.BodyView = new AssetRef<BodyViewAsset>(mine.BodyView.Asset);
             theirs.Customizations = new List<CustomizationPersistence>(mine.Customizations);
@@ -209,7 +263,7 @@ namespace MoonlightTogether
             // Fresh slot GUID: never the peer's (same-machine testing shares one save library).
             visited.Guid = SerializedGuid.NewGuid();
             visitGuid = visited.Guid;
-            homeGuid = GamePersistence.Instance.Guid; // the way back
+            if (GamePersistence.Instance != null) homeGuid = GamePersistence.Instance.Guid; // else set at seamless start
 
             // DANGER (learned the hard way): CreateMetaData stamps Guid from the STATIC
             // Instance — the save currently loaded — not from the graph it's called on. Left
@@ -221,10 +275,19 @@ namespace MoonlightTogether
             RememberForCleanup(visitGuid);
             VisitGuard.VisitGuid = visitGuid;
 
-            log.LogInfo($"[Visit] Borrowed world staged as slot {visitGuid} - leaving your world (it saves normally). Press the visit key again anytime to go home.");
             pendingLoadGuid = visitGuid;
             stage = Stage.WaitingForMenu;
-            EventBus.OnExitGameRequest.Dispatch();
+            if (GamePersistence.Instance != null)
+            {
+                log.LogInfo($"[Visit] Borrowed world staged as slot {visitGuid} - leaving your world (it saves normally). Press the visit key again anytime to go home.");
+                EventBus.OnExitGameRequest.Dispatch();
+            }
+            else
+            {
+                // Seamless join: already at the menu — the next poll loads straight in.
+                log.LogInfo($"[Visit] Borrowed world staged as slot {visitGuid} - loading in. Press the visit key anytime to go home.");
+                nextMenuPoll = 0f;
+            }
         }
 
         private void TryLoadFromMenu()
