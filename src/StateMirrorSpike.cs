@@ -1,0 +1,154 @@
+using System.Collections.Generic;
+using Chicken.Utilities;
+using Minigames.Core;
+using UnityEngine;
+
+namespace MoonlightTogether
+{
+    /// <summary>
+    /// Spike 0d (PLAN.md) — a full local ghost rehearsal. Spawns a "delayed twin" that replays
+    /// your position, speed, and a state allowlist (sit/fish/broom/eat) 0.5s late — exactly the
+    /// data a real ghost packet will carry, with the delay standing in for network lag.
+    /// Verifies the puppet's animator actually has the allowlist parameters (each bool is
+    /// read back once after its first set; a param the controller lacks reads back false).
+    /// </summary>
+    internal sealed class StateMirrorSpike : MonoBehaviour
+    {
+        private const float DelaySeconds = 0.5f;
+
+        private readonly struct Sample
+        {
+            public readonly float Time;
+            public readonly Vector3 Pos;
+            public readonly float Speed;
+            public readonly string State;
+            public Sample(float time, Vector3 pos, float speed, string state)
+            { Time = time; Pos = pos; Speed = speed; State = state; }
+        }
+
+        private readonly Queue<Sample> samples = new Queue<Sample>();
+        private readonly HashSet<string> verifiedParams = new HashSet<string>();
+        private MinigameCharacterView puppet;
+        private bool ready;
+        private Vector3 offset;
+        private Vector3 lastAppliedPos;
+
+        private void Update()
+        {
+            if (UnityEngine.Input.GetKeyDown(MoonlightTogetherPlugin.StateMirrorKey.Value))
+            {
+                if (puppet == null) Spawn();
+                else Despawn();
+            }
+
+            if (puppet == null)
+            {
+                if (ready)
+                {
+                    MoonlightTogetherPlugin.Log.LogInfo("[StateMirror] Twin destroyed externally (room switch?). State reset.");
+                    Reset();
+                }
+                return;
+            }
+            if (!ready || !MonoBehaviourSingleton<PlayerView>.Exists) return;
+
+            RecordSample();
+            ReplayDelayed();
+        }
+
+        private void Spawn()
+        {
+            if (!AssetLibrary.Exists
+                || !MonoBehaviourSingleton<PlayerView>.Exists
+                || !MonoBehaviourSingleton<RoomContainers>.Exists)
+            {
+                MoonlightTogetherPlugin.Log.LogWarning("[StateMirror] Not in a loaded world yet - load a save first.");
+                return;
+            }
+
+            Transform player = MonoBehaviourSingleton<PlayerView>.Instance.transform;
+            offset = player.right * 1.8f;
+            lastAppliedPos = player.position + offset;
+
+            puppet = Object.Instantiate(
+                AddressableLibrary<AssetLibrary>.Instance.MinigameCharacterView,
+                MonoBehaviourSingleton<RoomContainers>.Instance.Objects);
+            puppet.transform.position = lastAppliedPos;
+            puppet.Character.transform.position = lastAppliedPos;
+            puppet.Setup(null, () =>
+            {
+                if (puppet == null) return;
+                ready = true;
+                MoonlightTogetherPlugin.Log.LogInfo(
+                    "[StateMirror] Delayed twin ready - it replays you 0.5s late. Walk, sit, fish, ride the broom.");
+            }, setupEntityComponents: false);
+        }
+
+        private void RecordSample()
+        {
+            PlayerView player = MonoBehaviourSingleton<PlayerView>.Instance;
+            State state = player.StateMachine.CurrentState; // read live, never exit events (GOTCHAS)
+            samples.Enqueue(new Sample(
+                Time.time,
+                player.transform.position,
+                player.Mover.DesiredSmoothVelocity.magnitude,
+                state != null ? state.GetType().Name : ""));
+        }
+
+        private void ReplayDelayed()
+        {
+            bool applied = false;
+            Sample toApply = default;
+            while (samples.Count > 0 && Time.time - samples.Peek().Time >= DelaySeconds)
+            {
+                toApply = samples.Dequeue();
+                applied = true;
+            }
+            if (!applied) return;
+
+            Vector3 target = toApply.Pos + offset;
+            Vector3 move = target - lastAppliedPos;
+            puppet.Character.transform.position = target;
+            if (move.sqrMagnitude > 0.0001f)
+            {
+                puppet.Character.LookAtDirection(move.normalized, LookAtType.Full);
+            }
+            lastAppliedPos = target;
+
+            var lib = AddressableLibrary<AnimatorParameterLibrary>.Instance;
+            puppet.Animator.SetFloat(lib.Speed, toApply.Speed);
+            MirrorBool(lib.IsSitting, toApply.State.Contains("Sit"));
+            MirrorBool(lib.IsFishing, toApply.State.Contains("Fishing"));
+            MirrorBool(lib.IsBroomRiding, toApply.State.Contains("Broom"));
+            MirrorBool(lib.IsEating, toApply.State.Contains("Consume") || toApply.State.Contains("Eat"));
+        }
+
+        private void MirrorBool(AnimatorParameterAsset param, bool value)
+        {
+            puppet.Animator.SetBool(param, value);
+            // One-time existence check per param: a controller without it reads back false.
+            if (value && verifiedParams.Add(param.AssetName))
+            {
+                bool readBack = puppet.Animator.GetBool(param);
+                MoonlightTogetherPlugin.Log.LogInfo(
+                    $"[StateMirror] Param '{param.AssetName}' set true, reads back {readBack}" +
+                    (readBack ? " - exists on the puppet animator." : " - MISSING on the puppet animator!"));
+            }
+        }
+
+        private void Despawn()
+        {
+            Object.Destroy(puppet.gameObject);
+            Reset();
+            MoonlightTogetherPlugin.Log.LogInfo("[StateMirror] Twin despawned.");
+        }
+
+        private void Reset()
+        {
+            puppet = null;
+            ready = false;
+            samples.Clear();
+            verifiedParams.Clear();
+        }
+    }
+}

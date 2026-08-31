@@ -20,7 +20,9 @@ namespace MoonlightTogether
         internal static ManualLogSource Log;
 
         internal static ConfigEntry<KeyCode> GhostKey;
+        internal static ConfigEntry<KeyCode> AppearanceKey;
         internal static ConfigEntry<KeyCode> LobbyProbeKey;
+        internal static ConfigEntry<KeyCode> StateMirrorKey;
 
         private void Awake()
         {
@@ -29,16 +31,25 @@ namespace MoonlightTogether
             GhostKey = Config.Bind(
                 "Spikes", "GhostKey", KeyCode.F6,
                 "Toggle the offline ghost puppet (spike 0b): spawns a copy of your character walking a circle.");
+            AppearanceKey = Config.Bind(
+                "Spikes", "AppearanceKey", KeyCode.F7,
+                "Toggle the mutated-look puppet (spike 0c): guid round-trip with one item swapped.");
             LobbyProbeKey = Config.Bind(
                 "Spikes", "LobbyProbeKey", KeyCode.F8,
                 "Run the Steam lobby probe (spike 0a): CreateLobby + rich presence, results in the log.");
+            StateMirrorKey = Config.Bind(
+                "Spikes", "StateMirrorKey", KeyCode.F9,
+                "Toggle the delayed twin (spike 0d): replays your position/speed/state 0.5s late.");
 
             var host = new GameObject("MoonlightTogetherSpikes");
             DontDestroyOnLoad(host);
             host.AddComponent<GhostSpike>();
+            host.AddComponent<AppearanceSpike>();
             host.AddComponent<LobbyProbe>();
+            host.AddComponent<StateMirrorSpike>();
 
-            Log.LogInfo($"{PluginName} {PluginVersion} spike build loaded. Ghost: {GhostKey.Value}, lobby probe: {LobbyProbeKey.Value}.");
+            Log.LogInfo($"{PluginName} {PluginVersion} spike build loaded. " +
+                $"Ghost: {GhostKey.Value}, appearance: {AppearanceKey.Value}, lobby probe: {LobbyProbeKey.Value}, state mirror: {StateMirrorKey.Value}.");
         }
     }
 }

@@ -13,8 +13,10 @@ Last full review: never (planning stage — no code yet)
 | `TESTING.md` | Manual checklist for the current spike build |
 | `docs/` | DECISIONS / ARCHITECTURE / FEATURES / ROADMAP / BACKLOG / GOTCHAS living docs |
 | `src/Plugin.cs` | BepInEx entry: config binds + spawns the spike components |
-| `src/GhostSpike.cs` | Spike 0b: MinigameCharacterView puppet driven in a circle (F6) |
-| `src/LobbyProbe.cs` | Spike 0a: CreateLobby + rich-presence probe (F8) |
+| `src/GhostSpike.cs` | Spike 0b ✅: MinigameCharacterView puppet driven in a circle (F6) |
+| `src/AppearanceSpike.cs` | Spike 0c: guid round-trip → mutated-look puppet (F7) |
+| `src/LobbyProbe.cs` | Spike 0a ✅: CreateLobby + rich-presence probe (F8) |
+| `src/StateMirrorSpike.cs` | Spike 0d: delayed twin replaying pos/speed/state 0.5s late (F9) |
 | `src/MoonlightTogether.csproj` | Build + auto-deploy; `Directory.Build.props`/`pack.ps1` are workspace-synced |
 
 ## Intended shape once code exists

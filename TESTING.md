@@ -1,9 +1,37 @@
-# TESTING — spike build 0.1.0 (spikes 0a + 0b)
+# TESTING — spike build 0.1.0
 
-Manual checklist; results decide the project (PLAN.md §4 kill criteria). Watch
-`BepInEx\LogOutput.log` — every probe logs under `[GhostSpike]` / `[LobbyProbe]`.
+Manual checklist (PLAN.md §4). Watch `BepInEx\LogOutput.log` — probes log under
+`[GhostSpike]` / `[AppearanceSpike]` / `[LobbyProbe]` / `[StateMirror]`.
 
-## Spike 0b — ghost puppet (F6, the kill-criteria spike)
+**Status: 0a ✅ PASSED · 0b ✅ PASSED (2026-08-30, in-game). 0c (F7) and 0d (F9) are next.**
+
+## Spike 0c — mutated-look puppet (F7)
+
+Load a save, press **F7**.
+
+- [ ] A second character appears to your **left**, facing you, wearing your look **with exactly
+      one item different** (the log names the swap, e.g. `'hair_x' -> 'hair_y'`)
+- [ ] Log shows the wire blob as JSON (`{"items":[...guids...]}`) — note the byte size
+- [ ] Log shows `Re-resolved N/N items` (no drops)
+- [ ] **F7 again** despawns it
+- [ ] **Form check:** switch to bat (or cat) form, press F7 — record what the log says about
+      the two BodyView guids, and what the puppet looks like (humanoid in your outfit? bat?
+      broken?). Any outcome is a pass — this is observational, it settles the form question.
+
+## Spike 0d — delayed twin (F9)
+
+Load a save, press **F9**, wait for "twin ready", then move around.
+
+- [ ] The twin shadows you ~1.8m to your side, replaying your movement **0.5s late**, with a
+      matching gait speed (walk vs run visible)
+- [ ] It turns to face its movement direction
+- [ ] **Sit** somewhere → twin sits ~0.5s later; stand → twin stands
+- [ ] **Fish** → twin plays a fishing pose; **broom** → twin rides (or log says param MISSING)
+- [ ] Log shows `Param 'X' ... reads back True - exists` for each state you tried; note any
+      `MISSING on the puppet animator!` lines — those decide the Phase-1 animation allowlist
+- [ ] **F9 again** despawns it; room switches clean up without errors
+
+## Spike 0b — ghost puppet (F6, the kill-criteria spike) — ✅ PASSED
 
 Load a save, stand somewhere open, press **F6**.
 
@@ -21,7 +49,7 @@ Load a save, stand somewhere open, press **F6**.
 **FAIL signals:** camera jumps to the puppet · your input moves both characters · NRE from
 `Customizer` · "found twice" errors · puppet is a default/naked body (customization apply broken).
 
-## Spike 0a — Steam lobby probe (F8)
+## Spike 0a — Steam lobby probe (F8) — ✅ PASSED
 
 Anywhere (menu or in-game), press **F8**.
 
