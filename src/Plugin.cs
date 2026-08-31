@@ -1,6 +1,7 @@
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using HarmonyLib;
 using UnityEngine;
 
 namespace MoonlightTogether
@@ -61,6 +62,8 @@ namespace MoonlightTogether
             host.AddComponent<LobbyProbe>();
             host.AddComponent<StateMirrorSpike>();
             host.AddComponent<LanGhostSpike>();
+
+            new Harmony(PluginGuid).PatchAll(typeof(GhostWriteTracer));
 
             Log.LogInfo($"{PluginName} {PluginVersion} spike build loaded. " +
                 $"Ghost: {GhostKey.Value}, appearance: {AppearanceKey.Value}, lobby probe: {LobbyProbeKey.Value}, " +

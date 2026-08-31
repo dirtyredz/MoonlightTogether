@@ -199,8 +199,9 @@ namespace MoonlightTogether
                 var animField = typeof(MinigameCharacterAnimator).GetField("animator",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                 ghostAnim = animField?.GetValue(ghost.Animator) as Animator;
+                GhostWriteTracer.Traced = ghostAnim;
                 MoonlightTogetherPlugin.Log.LogInfo(
-                    $"[LanGhost] Rig: wrapper animator {(ghostAnim != null ? "resolved" : "NULL")}, wrappers ENABLED (A/B build).");
+                    $"[LanGhost] Rig: wrapper animator {(ghostAnim != null ? "resolved" : "NULL")}, wrappers ENABLED, tracer armed.");
                 spawnCount++;
 
                 MinigameCharacterView spawned = ghost; // callback guard: ghost may be replaced
@@ -286,6 +287,7 @@ namespace MoonlightTogether
             if (ghost != null) Object.Destroy(ghost.gameObject);
             ghost = null;
             ghostAnim = null;
+            GhostWriteTracer.Traced = null;
             ghostReady = false;
             appliedLookKey = null;
             if (!keepPeer)
