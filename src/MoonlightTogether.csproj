@@ -16,6 +16,16 @@
       <HintPath>$(MoonlightPeaksBepInExCorePath)\BepInEx.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- Harmony: the VisitGuard save-suppression patch while a borrowed world is loaded. -->
+    <Reference Include="0Harmony">
+      <HintPath>$(MoonlightPeaksBepInExCorePath)\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- UniTask: PersistenceService's async save/delete APIs return UniTask. -->
+    <Reference Include="UniTask">
+      <HintPath>$(MoonlightPeaksManagedPath)\UniTask.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
 
     <Reference Include="UnityEngine">
       <HintPath>$(MoonlightPeaksManagedPath)\UnityEngine.dll</HintPath>

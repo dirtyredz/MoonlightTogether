@@ -1,0 +1,208 @@
+using System;
+using System.Collections.Generic;
+using Chicken.Utilities;
+using UnityEngine;
+
+namespace MoonlightTogether
+{
+    /// <summary>
+    /// Phase 3 v1 — visiting a friend's world. Press VisitKey during a ghost session to request
+    /// the peer's world; their instance serializes its live persistence graph and streams it
+    /// over; this side writes it into a FRESH save slot (never the peer's GUID — on a shared
+    /// test machine that would overwrite the real save), grafts YOUR look onto the copy's
+    /// player (so you walk their world as yourself, not wearing their face), exits to the menu,
+    /// and auto-loads in. The ghost session survives the transition — once both are in the same
+    /// room of the same world, ghosts render as usual.
+    ///
+    /// v1 rules: the borrowed world is a frozen copy (worlds drift after the join); nothing
+    /// you do there persists (VisitGuard suppresses ALL saves of it) or travels back; going
+    /// home = quit to menu and load your own save. Borrowed slots are deleted on next startup.
+    /// </summary>
+    internal sealed class WorldVisit : MonoBehaviour
+    {
+        private enum Stage { Idle, AwaitingBlob, WaitingForMenu, LoadRequested }
+
+        private Stage stage = Stage.Idle;
+        private GhostSession subscribed;
+        private SerializedGuid visitGuid;
+        private float nextMenuPoll;
+        private bool cleanupDone;
+
+        private void Update()
+        {
+            RunStartupCleanup();
+            ResubscribeIfSessionChanged();
+
+            if (UnityEngine.Input.GetKeyDown(MoonlightTogetherPlugin.VisitKey.Value)) HandleVisitKey();
+
+            if (stage == Stage.WaitingForMenu && Time.time >= nextMenuPoll)
+            {
+                nextMenuPoll = Time.time + 0.5f;
+                TryLoadFromMenu();
+            }
+        }
+
+        private void HandleVisitKey()
+        {
+            var log = MoonlightTogetherPlugin.Log;
+            if (VisitGuard.IsVisiting)
+            {
+                log.LogInfo("[Visit] You are visiting - to go home, quit to the menu and load your own save.");
+                return;
+            }
+            if (GhostSession.Active == null)
+            {
+                log.LogWarning("[Visit] No active ghost session - connect to a friend first.");
+                return;
+            }
+            if (GamePersistence.Instance == null)
+            {
+                log.LogWarning("[Visit] Load a save first.");
+                return;
+            }
+            if (stage != Stage.Idle)
+            {
+                log.LogInfo("[Visit] A visit is already in progress.");
+                return;
+            }
+            stage = Stage.AwaitingBlob;
+            GhostSession.Active.RequestWorld();
+            log.LogInfo("[Visit] Requested the peer's world...");
+        }
+
+        private void ResubscribeIfSessionChanged()
+        {
+            if (GhostSession.Active == subscribed) return;
+            if (subscribed != null)
+            {
+                subscribed.OnWorldRequested -= HandleWorldRequested;
+                subscribed.OnWorldBlobReceived -= HandleWorldBlob;
+            }
+            subscribed = GhostSession.Active;
+            if (subscribed != null)
+            {
+                subscribed.OnWorldRequested += HandleWorldRequested;
+                subscribed.OnWorldBlobReceived += HandleWorldBlob;
+            }
+        }
+
+        /// <summary>Peer wants to visit US: serialize the live world and stream it over.</summary>
+        private void HandleWorldRequested()
+        {
+            if (GamePersistence.Instance == null)
+            {
+                MoonlightTogetherPlugin.Log.LogWarning("[Visit] Peer requested our world but no save is loaded - ignored.");
+                return;
+            }
+            MoonlightTogetherPlugin.Log.LogInfo("[Visit] Peer requested our world - serializing...");
+            byte[] blob = SerializationUtility.SerializeData(GamePersistence.Instance);
+            GhostSession.Active?.SendWorldBlob(blob);
+        }
+
+        /// <summary>The peer's world arrived: fresh slot, graft our look, exit, auto-load.</summary>
+        private void HandleWorldBlob(byte[] blob)
+        {
+            var log = MoonlightTogetherPlugin.Log;
+            if (stage != Stage.AwaitingBlob)
+            {
+                log.LogWarning("[Visit] Unsolicited world snapshot - ignored.");
+                return;
+            }
+
+            GamePersistence visited;
+            try
+            {
+                visited = SerializationUtility.DeserializeData<GamePersistence>(blob);
+            }
+            catch (Exception e)
+            {
+                log.LogError($"[Visit] Peer world failed to deserialize (version drift?): {e.Message}");
+                stage = Stage.Idle;
+                return;
+            }
+            if (visited == null)
+            {
+                log.LogError("[Visit] Peer world deserialized to nothing - aborted.");
+                stage = Stage.Idle;
+                return;
+            }
+
+            // Identity graft: replace the copy's player look with OURS, captured from our own
+            // still-loaded save, so we walk their world as ourselves.
+            EntityAsset playerEntity = AddressableLibrary<AssetLibrary>.Instance.PlayerEntity;
+            EntityCustomizationPersistence mine = GamePersistence.Instance.EntityCustomizations.FindOrCreate(playerEntity);
+            EntityCustomizationPersistence theirs = visited.EntityCustomizations.FindOrCreate(playerEntity);
+            theirs.BodyView = new AssetRef<BodyViewAsset>(mine.BodyView.Asset);
+            theirs.Customizations = new List<CustomizationPersistence>(mine.Customizations);
+
+            // Fresh slot GUID: never the peer's (same-machine testing shares one save library).
+            visited.Guid = SerializedGuid.NewGuid();
+            visitGuid = visited.Guid;
+            PersistenceService.Instance.SaveGamePersistenceAsync(visited, visited.CreateMetaData()).GetAwaiter().GetResult();
+            RememberForCleanup(visitGuid);
+            VisitGuard.VisitGuid = visitGuid;
+
+            log.LogInfo($"[Visit] Borrowed world staged as slot {visitGuid} - leaving your world (it saves normally)...");
+            stage = Stage.WaitingForMenu;
+            EventBus.OnExitGameRequest.Dispatch();
+        }
+
+        private void TryLoadFromMenu()
+        {
+            var app = FindObjectOfType<AppStateMachine>();
+            if (app == null) return;
+            if (app.CurrentState is AppMenuStateMachine menu)
+            {
+                stage = Stage.LoadRequested;
+                MoonlightTogetherPlugin.Log.LogInfo("[Visit] At the menu - loading the borrowed world...");
+                menu.LoadGame(visitGuid);
+                stage = Stage.Idle; // the visit itself is now just "a world is loaded" + VisitGuard
+            }
+        }
+
+        // ---- borrowed-slot cleanup (they must never linger in the save list) ----
+
+        private void RememberForCleanup(SerializedGuid guid)
+        {
+            string existing = MoonlightTogetherPlugin.VisitCleanupList.Value;
+            MoonlightTogetherPlugin.VisitCleanupList.Value =
+                string.IsNullOrEmpty(existing) ? guid.ToString() : existing + ";" + guid;
+        }
+
+        private void RunStartupCleanup()
+        {
+            if (cleanupDone) return;
+            string list = MoonlightTogetherPlugin.VisitCleanupList.Value;
+            if (string.IsNullOrEmpty(list))
+            {
+                cleanupDone = true;
+                return;
+            }
+            if (PersistenceService.Instance == null) return; // services not up yet; retry next frame
+
+            cleanupDone = true;
+            var keep = new List<string>();
+            foreach (string s in list.Split(';'))
+            {
+                SerializedGuid guid = SerializedGuid.FromString(s);
+                if (guid.IsEmpty) continue;
+                if (GamePersistence.Instance != null && GamePersistence.Instance.Guid == guid)
+                {
+                    keep.Add(s); // currently loaded (session restored mid-visit?) - try next launch
+                    continue;
+                }
+                try
+                {
+                    PersistenceService.Instance.DeleteGamePersistenceAsync(guid).GetAwaiter().GetResult();
+                    MoonlightTogetherPlugin.Log.LogInfo($"[Visit] Cleaned up borrowed slot {guid}.");
+                }
+                catch (Exception e)
+                {
+                    MoonlightTogetherPlugin.Log.LogWarning($"[Visit] Could not clean borrowed slot {guid}: {e.Message}");
+                    keep.Add(s);
+                }
+            }
+            MoonlightTogetherPlugin.VisitCleanupList.Value = string.Join(";", keep);
+        }
+    }
+}

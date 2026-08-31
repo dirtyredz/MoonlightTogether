@@ -67,12 +67,37 @@ namespace MoonlightTogether
         private AddressableHandle heldHandle;
         private ItemAsset appliedHeldItem;
 
+        /// <summary>The one live session, if any — how WorldVisit reaches the wire.</summary>
+        internal static GhostSession Active { get; private set; }
+
+        // World-snapshot transfer (visiting): request/response events + chunk reassembly.
+        public event Action OnWorldRequested;
+        public event Action<byte[]> OnWorldBlobReceived;
+        private byte[][] incomingChunks;
+        private int incomingTotalBytes;
+        private int incomingReceived;
+
         public GhostSession(ITransport transport, string tag)
         {
             this.transport = transport;
             this.tag = tag;
             transport.OnMessage += HandleMessage;
+            Active = this;
             MoonlightTogetherPlugin.Log.LogInfo($"{tag} Session started ({transport.Describe()}).");
+        }
+
+        public void RequestWorld() => transport.Send(Protocol.EncodeWorldRequest(), reliable: true);
+
+        public void SendWorldBlob(byte[] blob)
+        {
+            ushort totalChunks = (ushort)((blob.Length + Protocol.WorldChunkSize - 1) / Protocol.WorldChunkSize);
+            for (ushort i = 0; i < totalChunks; i++)
+            {
+                int offset = i * Protocol.WorldChunkSize;
+                int length = Math.Min(Protocol.WorldChunkSize, blob.Length - offset);
+                transport.Send(Protocol.EncodeWorldChunk(blob.Length, totalChunks, i, blob, offset, length), reliable: true);
+            }
+            MoonlightTogetherPlugin.Log.LogInfo($"{tag} World snapshot sent: {blob.Length} bytes in {totalChunks} chunks.");
         }
 
         /// <summary>Mod version for the handshake; the Debug cfg override lets one local
@@ -132,6 +157,7 @@ namespace MoonlightTogether
         {
             transport.Dispose();
             DespawnGhost();
+            if (Active == this) Active = null;
             MoonlightTogetherPlugin.Log.LogInfo($"{tag} Session stopped.");
         }
 
@@ -228,6 +254,45 @@ namespace MoonlightTogether
             else if (Protocol.TryDecodeHeldItem(data, out SerializedGuid heldGuid))
             {
                 peerHeldGuid = heldGuid;
+            }
+            else if (Protocol.Classify(data) == Protocol.MsgType.WorldRequest)
+            {
+                if (helloOk) OnWorldRequested?.Invoke(); // never ship a world to an unverified peer
+            }
+            else if (Protocol.TryDecodeWorldChunk(data, out int totalBytes, out ushort totalChunks, out ushort index, out byte[] chunk))
+            {
+                if (!helloOk) return;
+                if (incomingChunks == null || incomingChunks.Length != totalChunks || incomingTotalBytes != totalBytes)
+                {
+                    incomingChunks = new byte[totalChunks][];
+                    incomingTotalBytes = totalBytes;
+                    incomingReceived = 0;
+                    MoonlightTogetherPlugin.Log.LogInfo($"{tag} Receiving world snapshot: {totalBytes} bytes in {totalChunks} chunks...");
+                }
+                if (incomingChunks[index] == null)
+                {
+                    incomingChunks[index] = chunk;
+                    incomingReceived++;
+                }
+                if (incomingReceived == totalChunks)
+                {
+                    var blob = new byte[totalBytes];
+                    int at = 0;
+                    foreach (byte[] part in incomingChunks)
+                    {
+                        if (at + part.Length > totalBytes)
+                        {
+                            MoonlightTogetherPlugin.Log.LogWarning($"{tag} World snapshot chunks exceed declared size - discarded.");
+                            incomingChunks = null;
+                            return;
+                        }
+                        Array.Copy(part, 0, blob, at, part.Length);
+                        at += part.Length;
+                    }
+                    incomingChunks = null;
+                    MoonlightTogetherPlugin.Log.LogInfo($"{tag} World snapshot complete ({blob.Length} bytes).");
+                    OnWorldBlobReceived?.Invoke(blob);
+                }
             }
             else if (Protocol.TryDecodeAction(data, out Protocol.ActionId action)
                      && ghostReady && ghostAnim != null && action == Protocol.ActionId.Harvest)

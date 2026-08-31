@@ -32,6 +32,27 @@ Both players: game running with the mod, full game (not demo), Steam friends.
 - [ ] Either side presses the key → clean leave; the other side's ghost despawns in ~3s
 - [ ] Record: NAT traversal (different networks) works without any port forwarding
 
+### World-visiting round (Phase 3 v1 — LAN, two instances)
+
+Setup: two instances, DIFFERENT saves (so the worlds are visibly different), ghost session up
+(LanGhostKey ' in both, handshake OK, ghosts visible).
+
+- [ ] Press **VisitKey (F12 default)** in instance B → its log: `Requested the peer's world`,
+      A's log: `Peer requested our world - serializing`, then chunk transfer lines
+- [ ] B saves+exits its own world automatically, reaches the menu, and auto-loads into a COPY
+      of A's world (A's farm layout, placed objects, crops)
+- [ ] B's character is **B's own look** (the identity graft), not A's
+- [ ] Ghosts: with both players in the same room of the "same" world, each sees the other
+- [ ] Saving is suppressed in B: log shows `Save suppressed - visiting a borrowed world`
+      (e.g. on quit); B's own real save is untouched
+- [ ] The borrowed slot appears in the save list during the visit but is **deleted on the next
+      game launch** (`Cleaned up borrowed slot ...`)
+- [ ] Go home: quit to menu, load your own save — everything normal
+
+Known v1 limits (by design): the copy is frozen at transfer time (host changes afterwards
+don't appear); guest changes don't persist or travel back; host inventory/money remain in the
+copy.
+
 ### Version-handshake round — ✅ PASSED 2026-08-31
 
 Happy path: `Handshake OK` + ghosts on both screens (after the lifetime-broadcast fix — the

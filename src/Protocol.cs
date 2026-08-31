@@ -23,6 +23,8 @@ namespace MoonlightTogether
             Appearance = 3,  // display name + body-view guid + customization item guids — periodic
             HeldItem = 4,    // grabbed-item guid (empty = hands free) — on change + periodic
             Hello = 5,       // mod + game version handshake — repeated until acknowledged-by-behavior
+            WorldRequest = 6, // "send me your world" — visiting (Phase 3)
+            WorldChunk = 7,   // one 32KB slice of the serialized world snapshot
         }
 
         [Flags]
@@ -172,6 +174,40 @@ namespace MoonlightTogether
 
         private static string ReadShortString(BinaryReader r)
             => System.Text.Encoding.UTF8.GetString(r.ReadBytes(r.ReadByte()));
+
+        public const int WorldChunkSize = 32 * 1024; // fits a UDP datagram with headroom
+
+        public static byte[] EncodeWorldRequest()
+            => new[] { Magic0, Magic1, Version, (byte)MsgType.WorldRequest };
+
+        public static byte[] EncodeWorldChunk(int totalBytes, ushort totalChunks, ushort index, byte[] blob, int offset, int length)
+        {
+            using var ms = new MemoryStream(16 + length);
+            using var w = new BinaryWriter(ms);
+            WriteHeader(w, MsgType.WorldChunk);
+            w.Write(totalBytes);
+            w.Write(totalChunks);
+            w.Write(index);
+            w.Write((ushort)length);
+            w.Write(blob, offset, length);
+            return ms.ToArray();
+        }
+
+        public static bool TryDecodeWorldChunk(byte[] data, out int totalBytes, out ushort totalChunks, out ushort index, out byte[] chunk)
+        {
+            totalBytes = 0; totalChunks = 0; index = 0; chunk = null;
+            if (Classify(data) != MsgType.WorldChunk) return false;
+            try
+            {
+                using var r = new BinaryReader(new MemoryStream(data, 4, data.Length - 4));
+                totalBytes = r.ReadInt32();
+                totalChunks = r.ReadUInt16();
+                index = r.ReadUInt16();
+                chunk = r.ReadBytes(r.ReadUInt16());
+                return totalBytes > 0 && totalBytes <= 64 * 1024 * 1024 && index < totalChunks;
+            }
+            catch (Exception) { return false; }
+        }
 
         public static byte[] EncodeHeldItem(SerializedGuid itemGuid)
         {

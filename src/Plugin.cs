@@ -1,6 +1,7 @@
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using HarmonyLib;
 using UnityEngine;
 
 namespace MoonlightTogether
@@ -25,8 +26,10 @@ namespace MoonlightTogether
         internal static ConfigEntry<KeyCode> StateMirrorKey;
         internal static ConfigEntry<KeyCode> LanGhostKey;
         internal static ConfigEntry<KeyCode> SteamGhostKey;
+        internal static ConfigEntry<KeyCode> VisitKey;
         internal static ConfigEntry<string> DisplayName;
         internal static ConfigEntry<string> FakeVersion;
+        internal static ConfigEntry<string> VisitCleanupList;
 
         private void Awake()
         {
@@ -53,9 +56,15 @@ namespace MoonlightTogether
             DisplayName = Config.Bind(
                 "Session", "DisplayName", "Vampire",
                 "Name shown on your ghost's nameplate in your friends' games.");
+            VisitKey = Config.Bind(
+                "Session", "VisitKey", KeyCode.F12,
+                "Visit your friend's world (needs an active ghost session): their world is copied over, you exit to menu, and load in as yourself. Nothing you do there persists.");
             FakeVersion = Config.Bind(
                 "Debug", "FakeVersion", "",
                 "Debug only: pretend to be this mod version in the handshake (empty = real). Set in ONE instance to test the mismatch refusal.");
+            VisitCleanupList = Config.Bind(
+                "Debug", "VisitCleanupList", "",
+                "Internal: borrowed visit save slots pending deletion at startup. Managed by the mod.");
 
             // Multiplayer must keep simulating when the window loses focus — a throttled
             // background instance both renders its ghost at a crawl and starves the peer of
@@ -70,6 +79,9 @@ namespace MoonlightTogether
             host.AddComponent<StateMirrorSpike>();
             host.AddComponent<LanGhostSpike>();
             host.AddComponent<SteamLobby>();
+            host.AddComponent<WorldVisit>();
+
+            new Harmony(PluginGuid).PatchAll(typeof(VisitGuard));
 
             Log.LogInfo($"{PluginName} {PluginVersion} spike build loaded. " +
                 $"Ghost: {GhostKey.Value}, appearance: {AppearanceKey.Value}, lobby probe: {LobbyProbeKey.Value}, " +
