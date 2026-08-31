@@ -28,11 +28,10 @@
       `Asset.Load` (841-byte wire blob); in bat/cat form the puppet renders the fully-dressed
       HUMAN look from persistence (confirmed in-game) — v1 ghost behavior as designed. True
       form ghost bodies = later BodyView swap (P2)
-- [~] 0d State mirror — locomotion **PASSED** round 3 (twin trails the exact path with gait;
-      broom speed 7.5 registers). Contextual actions didn't replay: activities live in NESTED
-      state machines (top-level CurrentState just says `PlayerInteractionStateMachine`) —
-      fixed post-round-3 by descending to the leaf state path + Harvest trigger demo; retest
-      for the `reads back True/MISSING` allowlist lines
+- [x] 0d State mirror — **PASSED** (round 4, 2026-08-30): twin trails the exact path with
+      gait (broom flight included), and the Harvest trigger fired on the twin via leaf-state
+      transitions — the one-shot action mechanism works. Completing the sit/fish/broom bool
+      allowlist (with `reads back` verification per param) is Phase-1 assembly work
 - [ ] 0e LAN transport + `ITransport` seam — two local instances at 20Hz over loopback
 - [ ] 0f Steam P2P echo — real transport between two accounts/machines
 
