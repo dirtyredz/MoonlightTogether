@@ -48,8 +48,6 @@ namespace MoonlightTogether
         private bool hasTarget;
         private bool hasPeerLook;
         private float lastPacketAt;
-        private float nextStatusLog;
-        private int spawnCount;
 
         private void Update()
         {
@@ -195,13 +193,13 @@ namespace MoonlightTogether
                 // Update/LateUpdate head-look math causes a brief head bob during turns. Disable
                 // both, keep the inner Unity Animator, and drive everything directly
                 // (docs/GOTCHAS.md). The peer's true turn speed is already in the yaw stream.
-                // A/B experiment: wrappers left ENABLED (the known-good offline puppet runs with
-                // them); we still write rotation directly and never call LookAtDirection.
+                // Wrapper components stay enabled (matching the known-good offline puppet), but
+                // we never call LookAtDirection and write rotation directly — see GOTCHAS for
+                // the head-desync/spin/freeze findings behind this recipe.
                 ghost.Character.ClearLookAt();
                 var animField = typeof(MinigameCharacterAnimator).GetField("animator",
                     System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
                 ghostAnim = animField?.GetValue(ghost.Animator) as Animator;
-                spawnCount++;
 
                 MinigameCharacterView spawned = ghost; // callback guard: ghost may be replaced
                 void OnReady()
@@ -291,15 +289,6 @@ namespace MoonlightTogether
             ghostAnim.SetBool(lib.IsBroomRiding, (target.Flags & Protocol.StateFlags.BroomRiding) != 0);
             ghostAnim.SetBool(lib.IsEating, (target.Flags & Protocol.StateFlags.Eating) != 0);
 
-            if (Time.time >= nextStatusLog)
-            {
-                nextStatusLog = Time.time + 2f;
-                AnimatorStateInfo st = ghostAnim.GetCurrentAnimatorStateInfo(0);
-                MoonlightTogetherPlugin.Log.LogInfo(
-                    $"[LanGhost] target speed {target.Speed:F2}, param Speed {ghostAnim.GetFloat(lib.Speed.AssetName):F2}, " +
-                    $"anim.speed {ghostAnim.speed:F2}, stateTime {st.normalizedTime:F2}, stateHash {st.shortNameHash}, " +
-                    $"spawns {spawnCount}, flags {target.Flags}.");
-            }
         }
 
         private void DespawnGhost(bool keepPeer = false)

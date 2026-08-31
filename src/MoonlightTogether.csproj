@@ -16,11 +16,6 @@
       <HintPath>$(MoonlightPeaksBepInExCorePath)\BepInEx.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <!-- Harmony: trace foreign writes to the ghost's animator (GhostWriteTracer). -->
-    <Reference Include="0Harmony">
-      <HintPath>$(MoonlightPeaksBepInExCorePath)\0Harmony.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
 
     <Reference Include="UnityEngine">
       <HintPath>$(MoonlightPeaksManagedPath)\UnityEngine.dll</HintPath>
