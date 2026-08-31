@@ -25,6 +25,7 @@ namespace MoonlightTogether
             Hello = 5,       // mod + game version handshake — repeated until acknowledged-by-behavior
             WorldRequest = 6, // "send me your world" — visiting (Phase 3)
             WorldChunk = 7,   // one 32KB slice of the serialized world snapshot
+            Heartbeat = 8,    // clock/day/weather of the sender's OWN world — periodic (Phase 4)
         }
 
         [Flags]
@@ -228,6 +229,28 @@ namespace MoonlightTogether
             using var r = new BinaryReader(new MemoryStream(data, 4, data.Length - 4));
             itemGuid = ReadGuid(r);
             return true;
+        }
+
+        public static byte[] EncodeHeartbeat(float dayProgression, int totalDay, SerializedGuid weather)
+        {
+            using var ms = new MemoryStream(32);
+            using var w = new BinaryWriter(ms);
+            WriteHeader(w, MsgType.Heartbeat);
+            w.Write(dayProgression);
+            w.Write(totalDay);
+            WriteGuid(w, weather);
+            return ms.ToArray();
+        }
+
+        public static bool TryDecodeHeartbeat(byte[] data, out float dayProgression, out int totalDay, out SerializedGuid weather)
+        {
+            dayProgression = 0f; totalDay = 0; weather = default;
+            if (Classify(data) != MsgType.Heartbeat || data.Length < 4 + 4 + 4 + 16) return false;
+            using var r = new BinaryReader(new MemoryStream(data, 4, data.Length - 4));
+            dayProgression = r.ReadSingle();
+            totalDay = r.ReadInt32();
+            weather = ReadGuid(r);
+            return dayProgression >= 0f && dayProgression <= 1f;
         }
 
         private static void WriteGuid(BinaryWriter w, SerializedGuid guid)

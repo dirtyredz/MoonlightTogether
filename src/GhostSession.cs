@@ -85,6 +85,12 @@ namespace MoonlightTogether
 
         public void SendWorldBlob(byte[] blob) => worldTransfer.SendBlob(blob);
 
+        /// <summary>The peer's world-heartbeat arrived (dayProgression, totalDay, weather guid).</summary>
+        public event Action<float, int, SerializedGuid> OnHeartbeat;
+
+        public void SendHeartbeat(float dayProgression, int totalDay, SerializedGuid weather)
+            => transport.Send(Protocol.EncodeHeartbeat(dayProgression, totalDay, weather), reliable: false);
+
         /// <summary>Mod version for the handshake; the Debug cfg override lets one local
         /// instance fake a mismatch so the refusal path is testable solo.</summary>
         private static string MyModVersion
@@ -250,6 +256,10 @@ namespace MoonlightTogether
                      && action == Protocol.ActionId.Harvest)
             {
                 puppet.FireHarvest();
+            }
+            else if (Protocol.TryDecodeHeartbeat(data, out float prog, out int day, out SerializedGuid weather))
+            {
+                if (helloOk) OnHeartbeat?.Invoke(prog, day, weather);
             }
         }
 
