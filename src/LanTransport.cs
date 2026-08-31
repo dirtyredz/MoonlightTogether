@@ -10,15 +10,23 @@ namespace MoonlightTogether
     ///
     /// Auto-pairing: try to bind port A — first instance gets it and talks to port B; a second
     /// instance finds A taken, binds B, and talks to A. No configuration, no roles.
+    ///
+    /// Windows UDP trap: a send to a port nobody has bound yet queues a ConnectionReset error
+    /// on OUR socket (ICMP port unreachable), and those queued errors wedge the receive path —
+    /// exactly what start/stop toggling between two instances produces. SIO_UDP_CONNRESET
+    /// disables that behavior; the poll loop also survives individual bad receives.
     /// </summary>
     internal sealed class LanTransport : ITransport
     {
         private const int PortA = 24801;
         private const int PortB = 24802;
+        private const int SioUdpConnReset = -1744830452; // SIO_UDP_CONNRESET
 
         private readonly UdpClient udp;
         private readonly IPEndPoint remote;
         private readonly int localPort;
+        private int sent;
+        private int received;
 
         public event Action<byte[]> OnMessage;
 
@@ -36,26 +44,47 @@ namespace MoonlightTogether
                 localPort = PortB;
                 remote = new IPEndPoint(IPAddress.Loopback, PortA);
             }
-        }
-
-        public void Send(byte[] data, bool reliable) => udp.Send(data, data.Length, remote);
-        // (reliability is moot on loopback UDP — loss is effectively zero)
-
-        public void Poll()
-        {
-            while (udp.Available > 0)
+            try
             {
-                IPEndPoint from = null;
-                byte[] data;
-                try { data = udp.Receive(ref from); }
-                catch (SocketException) { return; } // ICMP port-unreachable from a missing peer
-
-                // Loopback-only by construction, but check anyway - protocol handles the rest.
-                if (from != null && IPAddress.IsLoopback(from.Address)) OnMessage?.Invoke(data);
+                udp.Client.IOControl(SioUdpConnReset, new byte[] { 0 }, null);
+            }
+            catch (Exception)
+            {
+                // Non-Windows or restricted socket: live with reset errors; Poll survives them.
             }
         }
 
-        public string Describe() => $"LAN loopback, listening {localPort} -> sending {remote.Port}";
+        public void Send(byte[] data, bool reliable)
+        {
+            // (reliability is moot on loopback UDP — loss is effectively zero)
+            udp.Send(data, data.Length, remote);
+            sent++;
+        }
+
+        public void Poll()
+        {
+            for (int i = 0; i < 128 && udp.Available > 0; i++)
+            {
+                IPEndPoint from = null;
+                byte[] data;
+                try
+                {
+                    data = udp.Receive(ref from);
+                }
+                catch (SocketException)
+                {
+                    continue; // one stale reset error must not abandon the rest of the queue
+                }
+                if (from != null && IPAddress.IsLoopback(from.Address))
+                {
+                    received++;
+                    OnMessage?.Invoke(data);
+                }
+            }
+        }
+
+        public string Describe()
+            => $"LAN loopback, listening {localPort} -> sending {remote.Port} (sent {sent}, received {received})";
 
         public void Dispose() => udp?.Dispose();
     }

@@ -71,7 +71,17 @@ namespace MoonlightTogether
             transport.Poll();
             SendPresence();
             DriveGhost();
+
+            // While not yet connected, surface the transport's counters so "no ghost" is
+            // diagnosable from the log (packets flowing or not).
+            if (!hasTarget && Time.time >= nextDiagLog)
+            {
+                nextDiagLog = Time.time + 5f;
+                MoonlightTogetherPlugin.Log.LogInfo($"{tag} Waiting for peer... {transport.Describe()}");
+            }
         }
+
+        private float nextDiagLog;
 
         public void Dispose()
         {
