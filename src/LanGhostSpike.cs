@@ -14,18 +14,23 @@ namespace MoonlightTogether
     /// </summary>
     internal sealed class LanGhostSpike : MonoBehaviour
     {
-        private const float SendInterval = 0.05f; // 20Hz
+        private const float SendInterval = 0.05f;      // presence, 20Hz
+        private const float AppearanceInterval = 5f;   // periodic resend covers loss + late join
         private const float PeerTimeout = 3f;
 
         private ITransport transport;
         private MinigameCharacterView ghost;
         private bool ghostReady;
+        private string appliedLookKey;
 
         private float nextSend;
+        private float nextAppearanceSend;
         private string lastSentState = "";
 
         private Protocol.Presence target;
+        private Protocol.Appearance peerLook;
         private bool hasTarget;
+        private bool hasPeerLook;
         private float lastPacketAt;
         private float nextStatusLog;
 
@@ -75,8 +80,18 @@ namespace MoonlightTogether
             if (statePath.Contains("Broom")) flags |= Protocol.StateFlags.BroomRiding;
             if (statePath.Contains("Consume") || statePath.Contains("Eat")) flags |= Protocol.StateFlags.Eating;
 
+            RoomAsset room = GamePersistence.CurrentRoomAsset;
             transport.Send(Protocol.EncodePresence(new Protocol.Presence(
-                body.position, body.eulerAngles.y, player.Mover.DesiredSmoothVelocity.magnitude, flags)));
+                body.position, body.eulerAngles.y, player.Mover.DesiredSmoothVelocity.magnitude, flags,
+                room != null ? room.SerializedGuid : default,
+                GamePersistence.Instance.CurrentRoomInstanceGuid)));
+
+            if (Time.time >= nextAppearanceSend
+                && AppearanceSync.TryCaptureLook(out Protocol.Appearance myLook, MoonlightTogetherPlugin.DisplayName.Value))
+            {
+                nextAppearanceSend = Time.time + AppearanceInterval;
+                transport.Send(Protocol.EncodeAppearance(myLook));
+            }
 
             if (statePath != lastSentState)
             {
@@ -96,11 +111,30 @@ namespace MoonlightTogether
                 hasTarget = true;
                 lastPacketAt = Time.time;
             }
+            else if (Protocol.TryDecodeAppearance(data, out Protocol.Appearance look))
+            {
+                bool changed = !hasPeerLook || look.LookKey != peerLook.LookKey;
+                peerLook = look;
+                hasPeerLook = true;
+                if (changed && ghost != null)
+                {
+                    MoonlightTogetherPlugin.Log.LogInfo("[LanGhost] Peer look changed - rebuilding ghost.");
+                    DespawnGhost(keepPeer: true); // respawns next frame with the new look
+                }
+            }
             else if (Protocol.TryDecodeAction(data, out Protocol.ActionId action)
                      && ghostReady && action == Protocol.ActionId.Harvest)
             {
                 ghost.Animator.SetTrigger(AddressableLibrary<AnimatorParameterLibrary>.Instance.Harvest);
             }
+        }
+
+        private Protocol.Presence MyRoomPresence()
+        {
+            RoomAsset room = GamePersistence.CurrentRoomAsset;
+            return new Protocol.Presence(default, 0f, 0f, Protocol.StateFlags.None,
+                room != null ? room.SerializedGuid : default,
+                GamePersistence.Instance.CurrentRoomInstanceGuid);
         }
 
         private void DriveGhost()
@@ -118,6 +152,17 @@ namespace MoonlightTogether
                 return;
             }
 
+            // Room gate: the ghost only exists while both players are in the same room+instance.
+            if (WorldReady() && !target.SameRoomAs(MyRoomPresence()))
+            {
+                if (ghost != null)
+                {
+                    MoonlightTogetherPlugin.Log.LogInfo("[LanGhost] Peer left this room - ghost hidden.");
+                    DespawnGhost(keepPeer: true);
+                }
+                return;
+            }
+
             if (ghost == null)
             {
                 if (!WorldReady()) return;
@@ -126,11 +171,40 @@ namespace MoonlightTogether
                     MonoBehaviourSingleton<RoomContainers>.Instance.Objects);
                 ghost.transform.position = target.Pos;
                 ghost.Character.transform.position = target.Pos;
-                ghost.Setup(null, () => { if (ghost != null) ghostReady = true; }, setupEntityComponents: false);
-                MoonlightTogetherPlugin.Log.LogInfo($"[LanGhost] Peer detected - ghost spawned at {target.Pos}.");
+
+                MinigameCharacterView spawned = ghost; // callback guard: ghost may be replaced
+                void OnReady()
+                {
+                    if (ghost != spawned) return;
+                    ghostReady = true;
+                    GhostNameplate.Attach(ghost.Character.transform,
+                        hasPeerLook && !string.IsNullOrEmpty(peerLook.Name) ? peerLook.Name : "Friend");
+                }
+
+                if (hasPeerLook && peerLook.Items.Length > 0)
+                {
+                    appliedLookKey = peerLook.LookKey;
+                    ghost.SetupWithCustomizations(null, AppearanceSync.Resolve(peerLook.Items), OnReady,
+                        setupEntityComponents: false);
+                }
+                else
+                {
+                    appliedLookKey = null; // local-look fallback until an Appearance packet lands
+                    ghost.Setup(null, OnReady, setupEntityComponents: false);
+                }
+                MoonlightTogetherPlugin.Log.LogInfo(
+                    $"[LanGhost] Peer detected - ghost spawned at {target.Pos} ({(hasPeerLook ? "peer look" : "local-look fallback")}).");
                 return;
             }
             if (!ghostReady) return;
+
+            // A late-arriving or changed Appearance packet upgrades the ghost.
+            if (hasPeerLook && appliedLookKey != peerLook.LookKey)
+            {
+                MoonlightTogetherPlugin.Log.LogInfo("[LanGhost] Applying peer look - rebuilding ghost.");
+                DespawnGhost(keepPeer: true);
+                return;
+            }
 
             // Smooth toward the 20Hz target; snap if the peer teleported (room change, warp).
             Vector3 current = ghost.Character.transform.position;
@@ -154,12 +228,17 @@ namespace MoonlightTogether
             }
         }
 
-        private void DespawnGhost()
+        private void DespawnGhost(bool keepPeer = false)
         {
             if (ghost != null) Object.Destroy(ghost.gameObject);
             ghost = null;
             ghostReady = false;
-            hasTarget = false;
+            appliedLookKey = null;
+            if (!keepPeer)
+            {
+                hasTarget = false;
+                hasPeerLook = false;
+            }
         }
 
         private static bool WorldReady()

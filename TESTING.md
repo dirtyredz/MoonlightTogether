@@ -19,17 +19,20 @@ slot** than instance 1 (they share the save folder; same-slot double-writes coul
 Note: both instances write the same `LogOutput.log`, so the log is messy — this test is judged
 visually.
 
-- [ ] Instance 2 launches directly and loads a save (this itself answers an open question —
-      record if it refuses)
-- [ ] Press **LanGhostKey** in BOTH instances → each logs `Session started (LAN loopback,
-      listening 2480x -> sending 2480y)` with opposite ports
-- [ ] A ghost appears in each instance at the other player's position (it wears that
-      instance's own save look — appearance sync is Phase 1)
-- [ ] Walk in one instance → the ghost moves smoothly in the other, with a matching gait
-- [ ] Harvest in one instance → the other's ghost plays the harvest swing
-- [ ] Close one instance (or press the key to stop) → the other's ghost despawns within ~3s
-      ("Peer timed out")
-- [ ] Room switches: ghost vanishes on switch and reappears on the next packet
+- [x] Two instances + mutual ghosts — **PASSED 2026-08-30, screenshot-confirmed**
+
+### Phase-1 integration round (appearance + rooms + nameplates)
+
+- [ ] **Ghost wears the PEER's look**: pink-hair instance should now see the white-haired
+      character and vice versa (may flash local-look for up to ~5s until the first
+      Appearance packet lands, then rebuilds)
+- [ ] **Nameplate** floats above the ghost — set `DisplayName` in each instance's cfg
+      (`[Session] DisplayName`) to different names first
+- [ ] **Room gating**: walk into the house in one instance → the other's ghost disappears
+      ("Peer left this room"); both in the same room → ghost is back
+- [ ] Walk / harvest still mirror as before; peer timeout still despawns in ~3s
+- [ ] Form check: switch to bat form in one instance → the other's ghost stays a dressed
+      human (cached human look), no blank mannequin
 
 **Status: 0a ✅ · 0b ✅ · 0c ~ (guid round-trip ✅, visuals retest) · 0d retest — build 0.1.1
 fixes round 1's invisible spawns (front-of-player + ground-snap + position logging) and the

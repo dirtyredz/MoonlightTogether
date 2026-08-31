@@ -18,8 +18,9 @@ namespace MoonlightTogether
 
         public enum MsgType : byte
         {
-            Presence = 1,    // pos, yaw, speed, state flags — unreliable, ~20Hz
+            Presence = 1,    // pos, yaw, speed, state flags, room identity — unreliable, ~20Hz
             ActionEvent = 2, // one-shot animation trigger (harvest, ...) — fired on transitions
+            Appearance = 3,  // display name + body-view guid + customization item guids — periodic
         }
 
         [Flags]
@@ -43,20 +44,71 @@ namespace MoonlightTogether
             public readonly float Yaw;
             public readonly float Speed;
             public readonly StateFlags Flags;
-            public Presence(Vector3 pos, float yaw, float speed, StateFlags flags)
-            { Pos = pos; Yaw = yaw; Speed = speed; Flags = flags; }
+            public readonly SerializedGuid RoomGuid;
+            public readonly SerializedGuid RoomInstanceGuid;
+            public Presence(Vector3 pos, float yaw, float speed, StateFlags flags,
+                            SerializedGuid roomGuid, SerializedGuid roomInstanceGuid)
+            { Pos = pos; Yaw = yaw; Speed = speed; Flags = flags; RoomGuid = roomGuid; RoomInstanceGuid = roomInstanceGuid; }
+
+            public bool SameRoomAs(in Presence other)
+                => RoomGuid == other.RoomGuid && RoomInstanceGuid == other.RoomInstanceGuid;
+        }
+
+        public readonly struct Appearance
+        {
+            public readonly string Name;
+            public readonly SerializedGuid BodyView;
+            public readonly SerializedGuid[] Items;
+            public Appearance(string name, SerializedGuid bodyView, SerializedGuid[] items)
+            { Name = name; BodyView = bodyView; Items = items; }
+
+            /// <summary>Stable key so a look change can trigger a ghost rebuild.</summary>
+            public string LookKey => BodyView + "|" + string.Join<SerializedGuid>(",", Items);
         }
 
         public static byte[] EncodePresence(in Presence p)
         {
-            using var ms = new MemoryStream(26);
+            using var ms = new MemoryStream(64);
             using var w = new BinaryWriter(ms);
             WriteHeader(w, MsgType.Presence);
             w.Write(p.Pos.x); w.Write(p.Pos.y); w.Write(p.Pos.z);
             w.Write(p.Yaw);
             w.Write(p.Speed);
             w.Write((byte)p.Flags);
+            WriteGuid(w, p.RoomGuid);
+            WriteGuid(w, p.RoomInstanceGuid);
             return ms.ToArray();
+        }
+
+        public static byte[] EncodeAppearance(in Appearance a)
+        {
+            using var ms = new MemoryStream(64 + a.Items.Length * 16);
+            using var w = new BinaryWriter(ms);
+            WriteHeader(w, MsgType.Appearance);
+            byte[] name = System.Text.Encoding.UTF8.GetBytes(a.Name ?? "");
+            w.Write((byte)Math.Min(name.Length, 64));
+            w.Write(name, 0, Math.Min(name.Length, 64));
+            WriteGuid(w, a.BodyView);
+            w.Write((byte)Math.Min(a.Items.Length, 255));
+            for (int i = 0; i < a.Items.Length && i < 255; i++) WriteGuid(w, a.Items[i]);
+            return ms.ToArray();
+        }
+
+        public static bool TryDecodeAppearance(byte[] data, out Appearance a)
+        {
+            a = default;
+            if (Classify(data) != MsgType.Appearance) return false;
+            try
+            {
+                using var r = new BinaryReader(new MemoryStream(data, 4, data.Length - 4));
+                string name = System.Text.Encoding.UTF8.GetString(r.ReadBytes(r.ReadByte()));
+                SerializedGuid body = ReadGuid(r);
+                var items = new SerializedGuid[r.ReadByte()];
+                for (int i = 0; i < items.Length; i++) items[i] = ReadGuid(r);
+                a = new Appearance(name, body, items);
+                return true;
+            }
+            catch (Exception) { return false; } // malformed peer data is dropped, never thrown
         }
 
         public static byte[] EncodeAction(ActionId action)
@@ -75,12 +127,21 @@ namespace MoonlightTogether
         public static bool TryDecodePresence(byte[] data, out Presence p)
         {
             p = default;
-            if (Classify(data) != MsgType.Presence || data.Length < 4 + 21) return false;
+            if (Classify(data) != MsgType.Presence || data.Length < 4 + 21 + 32) return false;
             using var r = new BinaryReader(new MemoryStream(data, 4, data.Length - 4));
             var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-            p = new Presence(pos, r.ReadSingle(), r.ReadSingle(), (StateFlags)r.ReadByte());
+            float yaw = r.ReadSingle();
+            float speed = r.ReadSingle();
+            var flags = (StateFlags)r.ReadByte();
+            p = new Presence(pos, yaw, speed, flags, ReadGuid(r), ReadGuid(r));
             return true;
         }
+
+        private static void WriteGuid(BinaryWriter w, SerializedGuid guid)
+            => w.Write(guid.ToGuid().ToByteArray()); // 16 bytes
+
+        private static SerializedGuid ReadGuid(BinaryReader r)
+            => SerializedGuid.FromString(new Guid(r.ReadBytes(16)).ToString());
 
         public static bool TryDecodeAction(byte[] data, out ActionId action)
         {

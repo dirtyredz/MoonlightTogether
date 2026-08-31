@@ -35,6 +35,19 @@
       <HintPath>$(MoonlightPeaksManagedPath)\UnityEngine.PhysicsModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <!-- TextMeshPro world-space ghost nameplates (TMP's base types live in UnityEngine.UI). -->
+    <Reference Include="Unity.TextMeshPro">
+      <HintPath>$(MoonlightPeaksManagedPath)\Unity.TextMeshPro.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UI">
+      <HintPath>$(MoonlightPeaksManagedPath)\UnityEngine.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(MoonlightPeaksManagedPath)\UnityEngine.UIModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
 
     <Reference Include="Vampire.Runtime">
       <HintPath>$(MoonlightPeaksManagedPath)\Vampire.Runtime.dll</HintPath>

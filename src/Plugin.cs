@@ -24,6 +24,7 @@ namespace MoonlightTogether
         internal static ConfigEntry<KeyCode> LobbyProbeKey;
         internal static ConfigEntry<KeyCode> StateMirrorKey;
         internal static ConfigEntry<KeyCode> LanGhostKey;
+        internal static ConfigEntry<string> DisplayName;
 
         private void Awake()
         {
@@ -44,6 +45,9 @@ namespace MoonlightTogether
             LanGhostKey = Config.Bind(
                 "Spikes", "LanGhostKey", KeyCode.F10,
                 "Toggle the LAN ghost session (spike 0e): two game instances on this PC see each other as ghosts over loopback.");
+            DisplayName = Config.Bind(
+                "Session", "DisplayName", "Vampire",
+                "Name shown on your ghost's nameplate in your friends' games.");
 
             var host = new GameObject("MoonlightTogetherSpikes");
             DontDestroyOnLoad(host);
