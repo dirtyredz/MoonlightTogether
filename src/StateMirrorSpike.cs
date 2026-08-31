@@ -31,6 +31,7 @@ namespace MoonlightTogether
         private MinigameCharacterView puppet;
         private bool ready;
         private Vector3 lastAppliedPos;
+        private string lastAppliedState = "";
         private float nextPositionLog;
 
         private void Update()
@@ -89,12 +90,31 @@ namespace MoonlightTogether
         private void RecordSample()
         {
             PlayerView player = MonoBehaviourSingleton<PlayerView>.Instance;
-            State state = player.StateMachine.CurrentState; // read live, never exit events (GOTCHAS)
             samples.Enqueue(new Sample(
                 Time.time,
                 player.Mover.transform.position, // the ROOT never moves - see GOTCHAS
                 player.Mover.DesiredSmoothVelocity.magnitude,
-                state != null ? state.GetType().Name : ""));
+                StatePath(player.StateMachine)));
+        }
+
+        /// <summary>
+        /// Full nested state path, e.g. "PlayerInteractionStateMachine/PlayerFishingStateMachine/
+        /// FishingCastState". Round-3 finding: activities live in NESTED machines — the top-level
+        /// CurrentState only ever says "PlayerInteractionStateMachine", so descend to the leaf.
+        /// Read live each frame, never exit events (GOTCHAS).
+        /// </summary>
+        private static string StatePath(StateMachine machine)
+        {
+            var path = new System.Text.StringBuilder();
+            State current = machine.CurrentState;
+            int depth = 0;
+            while (current != null && depth++ < 8)
+            {
+                if (path.Length > 0) path.Append('/');
+                path.Append(current.GetType().Name);
+                current = (current as StateMachine)?.CurrentState;
+            }
+            return path.ToString();
         }
 
         private void ReplayDelayed()
@@ -129,6 +149,18 @@ namespace MoonlightTogether
             MirrorBool(lib.IsFishing, toApply.State.Contains("Fishing"));
             MirrorBool(lib.IsBroomRiding, toApply.State.Contains("Broom"));
             MirrorBool(lib.IsEating, toApply.State.Contains("Consume") || toApply.State.Contains("Eat"));
+
+            // One-shot actions are triggers, not bools — fire on the state transition. Harvest
+            // is the demo; the Phase-1 protocol will carry transition events for the whole set.
+            if (toApply.State != lastAppliedState)
+            {
+                if (toApply.State.Contains("Harvest") && !lastAppliedState.Contains("Harvest"))
+                {
+                    puppet.Animator.SetTrigger(lib.Harvest);
+                    MoonlightTogetherPlugin.Log.LogInfo("[StateMirror] Harvest trigger fired on the twin.");
+                }
+                lastAppliedState = toApply.State;
+            }
         }
 
         private void MirrorBool(AnimatorParameterAsset param, bool value)
@@ -157,6 +189,7 @@ namespace MoonlightTogether
             ready = false;
             samples.Clear();
             verifiedParams.Clear();
+            lastAppliedState = "";
         }
     }
 }

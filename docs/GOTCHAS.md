@@ -5,6 +5,11 @@ research pass; grows with the project.
 
 ## Found in-game (spike rounds 1–2, 2026-08-30)
 
+- **`PlayerStateMachine.CurrentState` only names the OUTER machine.** Activities are nested:
+  while fishing, the top level reads `PlayerInteractionStateMachine`; the actual activity is
+  levels down. Walk `(current as StateMachine)?.CurrentState` to the leaf and match on the
+  full path. One-shot actions (harvest, tool swings) are animator *triggers* — mirror them on
+  state *transitions*, not as bools.
 - **`PlayerView`'s root transform NEVER moves — it sits at the scene origin forever.** The
   moving body is `PlayerView.Instance.Mover.transform` (DeadReckoning's `PlayerPos()` already
   knew this). Reading the root explains round 2 entirely: every puppet spawned at the world

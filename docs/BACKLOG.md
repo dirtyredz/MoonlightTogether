@@ -24,13 +24,15 @@
       38→38 across three spawn cycles, zero errors. Known cosmetic: no collision (walks through
       walls) — raw transform drive; real ghosts inherit legal positions from the friend's game,
       residual clipping only vs differing placed furniture (ground-raycast polish deferred)
-- [~] 0c Appearance clone — **guid round-trip PASSED** (20/20 items re-resolved via
-      `Asset.Load`, wire blob 841 bytes; round 1, 2026-08-30). Form finding: persistence DOES
-      track the form BodyView guid, but the fixed humanoid rig + form-layer capture rendered a
-      blank mannequin → v1 ghosts show the human look; form bodies = later BodyView swap.
-      Round 2 (build 0.1.1): verify the visible mutation + form-mode human rendering
-- [ ] 0d State mirror — untested in round 1 (twin spawned through a wall and looked dead);
-      round 2 replays the exact player path — need the param `reads back True/MISSING` lines
+- [x] 0c Appearance clone — **PASSED** (rounds 1–3, 2026-08-30): guid round-trip 20/20 via
+      `Asset.Load` (841-byte wire blob); in bat/cat form the puppet renders the fully-dressed
+      HUMAN look from persistence (confirmed in-game) — v1 ghost behavior as designed. True
+      form ghost bodies = later BodyView swap (P2)
+- [~] 0d State mirror — locomotion **PASSED** round 3 (twin trails the exact path with gait;
+      broom speed 7.5 registers). Contextual actions didn't replay: activities live in NESTED
+      state machines (top-level CurrentState just says `PlayerInteractionStateMachine`) —
+      fixed post-round-3 by descending to the leaf state path + Harvest trigger demo; retest
+      for the `reads back True/MISSING` allowlist lines
 - [ ] 0e LAN transport + `ITransport` seam — two local instances at 20Hz over loopback
 - [ ] 0f Steam P2P echo — real transport between two accounts/machines
 
