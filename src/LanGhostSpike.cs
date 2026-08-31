@@ -244,7 +244,7 @@ namespace MoonlightTogether
             var lib = AddressableLibrary<AnimatorParameterLibrary>.Instance;
             // Damped: the sender's rig feeds Speed a per-frame smooth value; raw 20Hz steps make
             // the walk/idle blend pop, which reads as a head bob on every start/stop/turn.
-            ghostAnim.SetFloat(lib.Speed, target.Speed, 0.12f, Time.deltaTime);
+            ghostAnim.SetFloat(lib.Speed.AssetName, target.Speed, 0.12f, Time.deltaTime);
             ghostAnim.SetBool(lib.IsSitting, (target.Flags & Protocol.StateFlags.Sitting) != 0);
             ghostAnim.SetBool(lib.IsFishing, (target.Flags & Protocol.StateFlags.Fishing) != 0);
             ghostAnim.SetBool(lib.IsBroomRiding, (target.Flags & Protocol.StateFlags.BroomRiding) != 0);
