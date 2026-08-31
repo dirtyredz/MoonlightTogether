@@ -70,6 +70,11 @@ namespace MoonlightTogether
         {
             if (Protocol.Classify(data) == Protocol.MsgType.WorldRequest)
             {
+                if (outgoing.Count > 0)
+                {
+                    // The requester re-sends until chunks flow; don't restart a running transfer.
+                    return true;
+                }
                 MoonlightTogetherPlugin.Log.LogInfo(
                     $"{tag} Peer requests our world (handshake OK: {handshakeOk}, handler attached: {OnRequested != null}).");
                 if (handshakeOk) OnRequested?.Invoke(); // never ship a world to an unverified peer

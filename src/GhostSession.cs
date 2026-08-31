@@ -48,6 +48,9 @@ namespace MoonlightTogether
         /// <summary>The one live session, if any — how WorldVisit reaches the wire.</summary>
         internal static GhostSession Active { get; private set; }
 
+        /// <summary>World requests must wait for this — the host drops pre-handshake requests.</summary>
+        internal bool HandshakeOk => helloOk;
+
         // World-snapshot channel, surfaced for WorldVisit.
         public event Action OnWorldRequested
         {

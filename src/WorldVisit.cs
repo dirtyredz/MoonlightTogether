@@ -50,6 +50,7 @@ namespace MoonlightTogether
         private SerializedGuid pendingLoadGuid;
         private float nextMenuPoll;
         private float requestTimeoutAt;
+        private float nextRequestRetry;
         private bool cleanupDone;
 
         private void Update()
@@ -60,7 +61,8 @@ namespace MoonlightTogether
             if (UnityEngine.Input.GetKeyDown(MoonlightTogetherPlugin.VisitKey.Value)) HandleVisitKey();
 
             if (autoVisitQueued && stage == Stage.Idle && !VisitGuard.IsVisiting
-                && GhostSession.Active != null && GamePersistence.Instance != null)
+                && GhostSession.Active != null && GhostSession.Active.HandshakeOk
+                && GamePersistence.Instance != null)
             {
                 autoVisitQueued = false;
                 MoonlightTogetherPlugin.Log.LogInfo("[Visit] Auto-visit: traveling to the host's world...");
@@ -74,6 +76,7 @@ namespace MoonlightTogether
             {
                 if (GhostSession.Active == null) { seamlessQueued = false; }
                 else if (stage == Stage.Idle && GamePersistence.Instance == null
+                         && GhostSession.Active.HandshakeOk
                          && PersistenceService.GameMetaPersistences.Count > 0)
                 {
                     TryStartSeamlessJoin();
@@ -109,6 +112,14 @@ namespace MoonlightTogether
                     SessionHud.ShowNotice("Your host has disconnected.\nThe session has ended.");
                     stage = Stage.Idle;
                 }
+            }
+
+            // Re-send the request until chunks flow — the first one can race the handshake and
+            // be (correctly) dropped by the host's security gate.
+            if (stage == Stage.AwaitingBlob && Time.time >= nextRequestRetry)
+            {
+                nextRequestRetry = Time.time + 3f;
+                GhostSession.Active?.RequestWorld();
             }
 
             if (stage == Stage.AwaitingBlob && Time.time >= requestTimeoutAt)
