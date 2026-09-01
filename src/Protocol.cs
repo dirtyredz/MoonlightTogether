@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 
@@ -28,6 +29,54 @@ namespace MoonlightTogether
             Heartbeat = 8,    // clock/day/weather of the sender's OWN world — periodic (Phase 4)
             WorldAction = 9,  // "I did VERB to grid object X in room R" — mirrored on the peer (Phase 4)
             HostSleep = 10,   // host's end-of-day sequence just started — guest fades out with them
+            CreatureState = 11, // batch of creature positions in the owner's current room — ~4Hz, unreliable
+        }
+
+        public readonly struct CreatureSnap
+        {
+            public readonly SerializedGuid Guid;
+            public readonly Vector3 Pos;
+            public readonly float Yaw;
+            public CreatureSnap(SerializedGuid guid, Vector3 pos, float yaw) { Guid = guid; Pos = pos; Yaw = yaw; }
+        }
+
+        public static byte[] EncodeCreatureState(SerializedGuid room, SerializedGuid roomInstance, List<CreatureSnap> snaps)
+        {
+            using var ms = new MemoryStream(40 + snaps.Count * 32);
+            using var w = new BinaryWriter(ms);
+            WriteHeader(w, MsgType.CreatureState);
+            WriteGuid(w, room);
+            WriteGuid(w, roomInstance);
+            w.Write((byte)Math.Min(snaps.Count, 255));
+            for (int i = 0; i < snaps.Count && i < 255; i++)
+            {
+                WriteGuid(w, snaps[i].Guid);
+                w.Write(snaps[i].Pos.x); w.Write(snaps[i].Pos.y); w.Write(snaps[i].Pos.z);
+                w.Write(snaps[i].Yaw);
+            }
+            return ms.ToArray();
+        }
+
+        public static bool TryDecodeCreatureState(byte[] data, out SerializedGuid room, out SerializedGuid roomInstance,
+                                                  out CreatureSnap[] snaps)
+        {
+            room = default; roomInstance = default; snaps = null;
+            if (Classify(data) != MsgType.CreatureState || data.Length < 4 + 32 + 1) return false;
+            try
+            {
+                using var r = new BinaryReader(new MemoryStream(data, 4, data.Length - 4));
+                room = ReadGuid(r);
+                roomInstance = ReadGuid(r);
+                snaps = new CreatureSnap[r.ReadByte()];
+                for (int i = 0; i < snaps.Length; i++)
+                {
+                    SerializedGuid guid = ReadGuid(r);
+                    var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                    snaps[i] = new CreatureSnap(guid, pos, r.ReadSingle());
+                }
+                return true;
+            }
+            catch (Exception) { return false; }
         }
 
         /// <summary>World-changing verbs mirrored between host and visiting guest.</summary>

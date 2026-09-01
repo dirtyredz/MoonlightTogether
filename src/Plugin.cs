@@ -101,6 +101,7 @@ namespace MoonlightTogether
             host.AddComponent<WorldHeartbeat>();
             host.AddComponent<SleepShow>();
             host.AddComponent<WorldActionSync>();
+            host.AddComponent<CreatureSync>();
             if (DevMode.Value)
             {
                 host.AddComponent<GhostSpike>();

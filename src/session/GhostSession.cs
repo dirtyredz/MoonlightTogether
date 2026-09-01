@@ -108,6 +108,12 @@ namespace MoonlightTogether
         /// <summary>One real tool swing happened locally (per-swing, ToolSwingCapture).</summary>
         public void SendToolUse() => transport.Send(Protocol.EncodeAction(Protocol.ActionId.ToolUse), reliable: true);
 
+        /// <summary>The world owner's creature positions arrived (room, roomInstance, snaps).</summary>
+        public event Action<SerializedGuid, SerializedGuid, Protocol.CreatureSnap[]> OnCreatureState;
+
+        public void SendCreatureStates(SerializedGuid room, SerializedGuid roomInstance, System.Collections.Generic.List<Protocol.CreatureSnap> snaps)
+            => transport.Send(Protocol.EncodeCreatureState(room, roomInstance, snaps), reliable: false);
+
         /// <summary>True once we've streamed our world to the peer — i.e. they are (or are
         /// becoming) a guest in OUR world, so world-action mirroring applies.</summary>
         internal bool ServedWorld { get; private set; }
@@ -296,6 +302,11 @@ namespace MoonlightTogether
             else if (Protocol.Classify(data) == Protocol.MsgType.HostSleep)
             {
                 if (helloOk) OnHostSleep?.Invoke();
+            }
+            else if (Protocol.TryDecodeCreatureState(data, out SerializedGuid creatureRoom,
+                         out SerializedGuid creatureRoomInstance, out Protocol.CreatureSnap[] snaps))
+            {
+                if (helloOk) OnCreatureState?.Invoke(creatureRoom, creatureRoomInstance, snaps);
             }
         }
 

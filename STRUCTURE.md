@@ -48,7 +48,9 @@ nesting, not responsibility folders).
 | `src/visit/SleepShow.cs` | Guest-side sleep presentation: day-change screens (forged-node entry) or fade cover, swap timing |
 | `src/session/SessionSubscription.cs` | The session-rebind idiom, named once (resubscribe when GhostSession.Active changes) |
 | `src/sync/DayRolloverGuard.cs` | Harmony blocks while visiting: day advance + the coffin interaction (host owns the calendar) |
-| `src/sync/WorldActionSync.cs` | Phase 4: harvest/water mirroring — capture (OnPlantHarvest + water threshold patch), apply, loop guard |
+| `src/sync/WorldActionSync.cs` | Phase 4: world-action mirroring (harvest/water/destroy/place/hits/chest) — capture, apply, loop guard |
+| `src/sync/CreatureSync.cs` | Phase 4: farm animal + pet position mirroring (owner streams, visitor parks + steers by guid) |
+| `src/ghost/ToolSwingCapture.cs` | Per-swing ToolUse capture via the SetTrigger(parameter asset) extension patch |
 | `src/ui/ConnectPanel.cs` | Play Together menu via the game's own GenericPopupScreen: friend invites, stop confirm |
 | `src/ui/PauseMenuButton.cs` | Native-cloned pause-menu button opening the ConnectPanel |
 | `src/ui/GameWidgets.cs` | Mod Nook-pattern button cloning (shared-pattern port) |
