@@ -217,6 +217,12 @@ namespace MoonlightTogether
                 {
                     transport.Send(Protocol.EncodeAction(Protocol.ActionId.Harvest), reliable: true);
                 }
+                // Any tool-use state (swing, dig, scythe, watering can...) — the ghost plays
+                // the use-animation of whatever tool it's already shown holding.
+                if (statePath.Contains("ToolState") && !lastSentState.Contains("ToolState"))
+                {
+                    transport.Send(Protocol.EncodeAction(Protocol.ActionId.ToolUse), reliable: true);
+                }
                 lastSentState = statePath;
             }
 
@@ -272,10 +278,10 @@ namespace MoonlightTogether
             {
                 // handled by the transfer channel
             }
-            else if (Protocol.TryDecodeAction(data, out Protocol.ActionId action)
-                     && action == Protocol.ActionId.Harvest)
+            else if (Protocol.TryDecodeAction(data, out Protocol.ActionId action))
             {
-                puppet.FireHarvest();
+                if (action == Protocol.ActionId.Harvest) puppet.FireHarvest();
+                else if (action == Protocol.ActionId.ToolUse) puppet.FireToolUse(peerHeldGuid);
             }
             else if (Protocol.TryDecodeHeartbeat(data, out float prog, out int day, out SerializedGuid weather))
             {

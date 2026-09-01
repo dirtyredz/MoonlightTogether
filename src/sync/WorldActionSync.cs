@@ -53,7 +53,10 @@ namespace MoonlightTogether
             {
                 signalsHooked = true;
                 observers.Listen(EventBus.OnPlantHarvest, HandleLocalCropHarvest);
-                observers.Listen(EventBus.OnGridObjectDestroyed, HandleLocalDestroy);
+                // OnGridObjectDestroyING, not Destroyed: instanced grid objects (bushes,
+                // vegetation) never dispatch Destroyed — Destroying fires on BOTH paths, with
+                // the persistence still intact.
+                observers.Listen(EventBus.OnGridObjectDestroying, HandleLocalDestroying);
                 MoonlightTogetherPlugin.Log.LogInfo("[ActionSync] Capture signals hooked (post-StaticReload).");
             }
             session.Update();
@@ -102,6 +105,8 @@ namespace MoonlightTogether
                 waterType != null ? waterType.SerializedGuid : default);
             MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Sent watering of {view.GridObjectPersistence.Guid}.");
         }
+
+        private void HandleLocalDestroying(IGridObjectView view) => HandleLocalDestroy(view?.GridObjectPersistence);
 
         private void HandleLocalDestroy(GridObjectPersistence obj)
         {

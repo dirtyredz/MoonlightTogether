@@ -51,6 +51,7 @@ namespace MoonlightTogether
         public enum ActionId : byte
         {
             Harvest = 1,
+            ToolUse = 2, // swing/dig/pour — the ghost plays its HELD tool's own use-trigger
         }
 
         public readonly struct Presence

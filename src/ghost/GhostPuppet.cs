@@ -115,6 +115,15 @@ namespace MoonlightTogether
             }
         }
 
+        /// <summary>The peer used their held tool: play that tool's own use-trigger (every
+        /// tool asset ships one — the same trigger the game fires on the real player).</summary>
+        internal void FireToolUse(SerializedGuid heldGuid)
+        {
+            if (!Ready || ghostAnim == null || heldGuid.IsEmpty) return;
+            var trigger = Asset.Load<ItemAsset>(heldGuid)?.ToolAddon?.AnimatorTriggerUse;
+            if (trigger != null) ghostAnim.SetTrigger(trigger);
+        }
+
         internal void Despawn(bool keepSnapshots = false)
         {
             ClearHeldItem();

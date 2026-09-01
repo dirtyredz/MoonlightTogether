@@ -72,9 +72,16 @@ never `LookAtDirection`; direct rotation writes; damped Speed; idle CrossFade re
 
 ## P2 / deferred
 
-- [ ] Ghost tool-use animations: mirror the watering-can pour (and later scythe/axe swings) on
-      the ghost — the world EFFECT syncs (0.1.22) but the peer's character doesn't play the
-      animation. Needs a Watering state flag + puppet animator state discovery (2026-09-01 test)
+- [ ] Ghost shovel grip: the shovel floats in front of the ghost instead of sitting in its
+      hands (other tools grip fine) — needs a shovel-specific grip locator/pose look
+      (2026-09-01 test round)
+- [ ] Ground-item (pickup) mirroring: spawned produce/drops are per-player by design (the
+      actor gets the items; the peer's copy suppresses them so nobody double-collects).
+      Cosmetic-only pickup mirroring is possible later if the emptiness reads wrong.
+- [ ] Placement/farmland mirroring (Place verb): shovel-tilled farm tiles, path laying, and
+      placed objects don't sync — needs OnGridObjectAddedToGrid capture with a room-load
+      false-positive guard and guid-preserving instantiation on apply. The other half of
+      shovel sync (destroys already mirror via OnGridObjectDestroying).
 - [ ] Full end-of-day cinematic on the guest: calendar animation + daily reward screens
       mirrored during the sleep cover (0.1.23 ships fade-out/fade-in + loading widget only).
       Requires driving the Director daily-update graph against a frozen-day copy — high risk
