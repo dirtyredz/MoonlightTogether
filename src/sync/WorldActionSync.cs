@@ -185,6 +185,10 @@ namespace MoonlightTogether
             bool sameRoom = myRoom != null && myRoom.SerializedGuid == room
                             && GamePersistence.Instance.CurrentRoomInstanceGuid == roomInstance;
 
+            // Hunt diagnostic: every received action, before any branch can silently bail.
+            MoonlightTogetherPlugin.Log.LogInfo(
+                $"[ActionSync] Received {verb} for {obj} (sameRoom: {sameRoom}; their room {room}/{roomInstance}, mine {(myRoom != null ? myRoom.SerializedGuid.ToString() : "none")}/{GamePersistence.Instance.CurrentRoomInstanceGuid}).");
+
             Applying = true;
             try
             {
@@ -283,7 +287,15 @@ namespace MoonlightTogether
             }
             if (ViewsCollection.GridObjectViews.TryGet(obj, out IGridObjectView existing) && existing != null)
             {
-                return; // already here (duplicate delivery)
+                // Same guid already present = the peer MOVED it (remove + re-add fires the
+                // placement event with the existing identity). Replay as a move.
+                var newPos = new Vector2Int(amount, aux >> 4);
+                MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] {obj} already exists - applying as a move to {newPos}.");
+                existing.RemoveFromGrid();
+                existing.SetPosition(newPos);
+                if (existing.GridObjectPersistence != null) existing.GridObjectPersistence.Rotation = aux & 0xF;
+                existing.AddToGrid();
+                return;
             }
             ItemAsset item = Asset.Load<ItemAsset>(itemGuid);
             if (item == null)
