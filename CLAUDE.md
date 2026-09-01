@@ -5,7 +5,8 @@ Multiplayer mod for Moonlight Peaks, currently in **planning/feasibility**. Orie
 
 ## Conventions (inherits the workspace's)
 
-- Plugin `.cs` flat in `src/` — no `src/MoonlightTogether/` nesting.
+- Plugin `.cs` under `src/` in the responsibility folders declared in STRUCTURE.md's `## Layout`
+  (transport/session/ghost/visit/sync/ui/spikes) — never `src/MoonlightTogether/` name-nesting.
 - Version lives in the csproj `<Version>` only; never hardcoded. **Prerelease exception to the
   workspace rule:** bump the patch on every distributed test zip (multi-machine testing needs
   identifiable builds; the handshake refuses mismatches loudly). Jump to 1.0.0 at Nexus release.

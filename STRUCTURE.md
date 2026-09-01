@@ -5,6 +5,23 @@ Code-shape map. Update when components/responsibilities change.
 Last full review: 2026-08-31 (pre-push structure review — two lenses + Codex; pass with named
 deferral, see Structural debt below)
 
+## Layout
+
+Where code lives (the placement gate reads this section). Responsibility folders under `src/`
+(adopted 2026-09-01 at 31 files — the workspace's "flat src/" note targets `src/<ModName>/`
+nesting, not responsibility folders).
+
+- `src/` — plugin core kept at the source root: entry point, wire protocol, shared helpers
+- `src/transport/` — the sacred ITransport seam and its implementations (LAN, Steam)
+- `src/session/` — session drivers (Steam lobby, LAN dev), the one-peer session, chunked transfer
+- `src/ghost/` — ghost rendering: puppet, held item, nameplate, appearance capture
+- `src/visit/` — world visiting: orchestration, save-safety, RAM world loader
+- `src/sync/` — Phase 4 interaction sync: heartbeat, world actions, day-rollover guard
+- `src/ui/` — Play Together UI: native popups, pause-menu button, session HUD
+- `src/spikes/` — Phase 0 spikes kept as DevMode smoke tests
+- `docs/` — the living doc set
+- `pack.ps1` — release packer; workspace convention keeps it at the mod root
+
 ## Current shape (Phase 1 assembly)
 
 | Path | Responsibility |
@@ -15,49 +32,38 @@ deferral, see Structural debt below)
 | `docs/` | DECISIONS / ARCHITECTURE / FEATURES / ROADMAP / BACKLOG / GOTCHAS living docs |
 | `src/Plugin.cs` | BepInEx entry: config binds, run-in-background, component wiring |
 | `src/Protocol.cs` | Wire format v1: presence stream, appearance, action events (mod-owned, versioned) |
-| `src/ITransport.cs` | The transport seam: Send(reliable?)/Poll/OnMessage |
-| `src/LanTransport.cs` | Loopback UDP impl with port auto-pairing (solo dev) |
-| `src/SteamTransport.cs` | SteamNetworkingMessages impl: SDR relay P2P, peer-only trust |
-| `src/SteamLobby.cs` | Invite/join flow: host lobby + overlay invite; friends auto-join |
-| `src/LanGhostSpike.cs` | DevMode LAN session driver: loopback two-instance sessions mirroring the Steam join flow |
-| `src/SessionDrivers.cs` | Facade over the session drivers (Steam + LAN): any-active / stop-all |
-| `src/GhostSession.cs` | One peer session: handshake, presence sampling/routing, ghost lifecycle decisions |
-| `src/GhostPuppet.cs` | Ghost rendering: spawn, interpolation, animation (damping + idle rescue), held-item, nameplate |
-| `src/WorldTransfer.cs` | Chunked snapshot channel: backpressure-paced send + indexed reassembly |
-| `src/GhostHeldItem.cs` | Grip-follower + the grab-locator cascade (rig ships its Locators unwired) |
-| `src/WorldVisit.cs` | Phase 3 visiting: request/serve snapshots, identity graft (live or from save file), go-home, host-drop kick |
-| `src/BorrowedWorldLoader.cs` | Harmony load-intercept: serves the borrowed world from RAM (never the save library) |
-| `src/WorldHeartbeat.cs` | Phase 4: own-world clock/day/weather broadcast + visiting-side apply + pass-out guard |
-| `src/DayRolloverGuard.cs` | Harmony blocks while visiting: day advance + the coffin interaction (host owns the calendar) |
-| `src/WorldActionSync.cs` | Phase 4: harvest/water mirroring — capture (OnPlantHarvest + water threshold patch), apply, loop guard |
-| `src/ConnectPanel.cs` | Play Together menu via the game's own GenericPopupScreen: friend invites, stop confirm |
-| `src/PauseMenuButton.cs` | Native-cloned pause-menu button opening the ConnectPanel |
-| `src/GameWidgets.cs` | Mod Nook-pattern button cloning (shared-pattern port) |
-| `src/SessionHud.cs` | Top-left session status line + modal notices |
-| `src/VisitGuard.cs` | Visit save-safety: Harmony save-suppression, Continue-pointer repair, legacy slot sweep |
-| `src/VisitDiagnostics.cs` | Harmony traces on the quit/popup chain (kept as operational diagnostics) |
-| `src/GhostNameplate.cs` | World-space TMP name label, camera-billboarded |
-| `src/AppearanceSync.cs` | Look capture (form-safe, cached-human) + guid resolution |
+| `src/transport/ITransport.cs` | The transport seam: Send(reliable?)/Poll/OnMessage |
+| `src/transport/LanTransport.cs` | Loopback UDP impl with port auto-pairing (solo dev) |
+| `src/transport/SteamTransport.cs` | SteamNetworkingMessages impl: SDR relay P2P, peer-only trust |
+| `src/session/SteamLobby.cs` | Invite/join flow: host lobby + overlay invite; friends auto-join |
+| `src/session/LanGhostSpike.cs` | DevMode LAN session driver: loopback two-instance sessions mirroring the Steam join flow |
+| `src/session/SessionDrivers.cs` | Facade over the session drivers (Steam + LAN): any-active / stop-all |
+| `src/session/GhostSession.cs` | One peer session: handshake, presence sampling/routing, ghost lifecycle decisions |
+| `src/ghost/GhostPuppet.cs` | Ghost rendering: spawn, interpolation, animation (damping + idle rescue), held-item, nameplate |
+| `src/session/WorldTransfer.cs` | Chunked snapshot channel: backpressure-paced send + indexed reassembly |
+| `src/ghost/GhostHeldItem.cs` | Grip-follower + the grab-locator cascade (rig ships its Locators unwired) |
+| `src/visit/WorldVisit.cs` | Phase 3 visiting: request/serve snapshots, identity graft (live or from save file), go-home, host-drop kick |
+| `src/visit/BorrowedWorldLoader.cs` | Harmony load-intercept: serves the borrowed world from RAM (never the save library) |
+| `src/sync/WorldHeartbeat.cs` | Phase 4: own-world clock/day/weather broadcast + visiting-side apply + pass-out guard |
+| `src/sync/DayRolloverGuard.cs` | Harmony blocks while visiting: day advance + the coffin interaction (host owns the calendar) |
+| `src/sync/WorldActionSync.cs` | Phase 4: harvest/water mirroring — capture (OnPlantHarvest + water threshold patch), apply, loop guard |
+| `src/ui/ConnectPanel.cs` | Play Together menu via the game's own GenericPopupScreen: friend invites, stop confirm |
+| `src/ui/PauseMenuButton.cs` | Native-cloned pause-menu button opening the ConnectPanel |
+| `src/ui/GameWidgets.cs` | Mod Nook-pattern button cloning (shared-pattern port) |
+| `src/ui/SessionHud.cs` | Top-left session status line + modal notices |
+| `src/visit/VisitGuard.cs` | Visit save-safety: Harmony save-suppression, Continue-pointer repair, legacy slot sweep |
+| `src/visit/VisitDiagnostics.cs` | Harmony traces on the quit/popup chain (kept as operational diagnostics) |
+| `src/ghost/GhostNameplate.cs` | World-space TMP name label, camera-billboarded |
+| `src/ghost/AppearanceSync.cs` | Look capture (form-safe, cached-human) + guid resolution |
 | `src/SpikeUtil.cs` | Shared world-space helpers: player body transform, ground snap, state path |
 | `src/MenuLoad.cs` | Menu-side load queries for the join flows: main-menu check, newest-save lookup (DevGuestSave pin) |
-| `src/GhostSpike.cs` | Spike 0b ✅ (offline circle puppet, kept as smoke test) |
-| `src/AppearanceSpike.cs` | Spike 0c ✅ (guid round-trip, kept as smoke test) |
-| `src/LobbyProbe.cs` | Spike 0a ✅ (lobby probe, kept as smoke test) |
-| `src/StateMirrorSpike.cs` | Spike 0d ✅ (delayed twin, kept as smoke test) |
+| `src/spikes/GhostSpike.cs` | Spike 0b ✅ (offline circle puppet, kept as smoke test) |
+| `src/spikes/AppearanceSpike.cs` | Spike 0c ✅ (guid round-trip, kept as smoke test) |
+| `src/spikes/LobbyProbe.cs` | Spike 0a ✅ (lobby probe, kept as smoke test) |
+| `src/spikes/StateMirrorSpike.cs` | Spike 0d ✅ (delayed twin, kept as smoke test) |
 | `src/MoonlightTogether.csproj` | Build + auto-deploy; `Directory.Build.props`/`pack.ps1` are workspace-synced |
-
-## Intended shape once code exists
-
-One responsibility per file, flat in `src/` (workspace convention — no `src/<ModName>/` nesting):
-
-- `Plugin.cs` — BepInEx entry point, wiring only
-- `Transport/` seam as flat files: `ITransport.cs`, `SteamTransport.cs`, `LanTransport.cs` (dev)
-- `Session.cs` — lobby/invite/join lifecycle
-- `GhostManager.cs` — spawn/despawn of remote-player puppets
-- `GhostPuppet.cs` — one remote player's visual: position smoothing, animation mirroring
-- `AppearanceSync.cs` — capture/apply player customization blobs
-- `Protocol.cs` — message types + serialization
 
 Structural debt: none flagged. The GhostSession split deferred at the 2026-08-31 review was
 completed the same day (GhostPuppet + WorldTransfer extracted, FindGrabLocator moved into
-GhostHeldItem).
+GhostHeldItem). 2026-09-01: src/ reorganized into the responsibility folders declared under
+## Layout (was 31 flat files).

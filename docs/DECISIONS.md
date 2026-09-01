@@ -2,6 +2,16 @@
 
 Newest first. Each entry: what we decided, why, and what we rejected.
 
+## 2026-09-01 — src/ reorganized into responsibility folders (Layout declared)
+
+The harness's new placement gate capped flat code buckets at 12 files; src/ had 31. Split into
+`src/{transport,session,ghost,visit,sync,ui,spikes}/` (pure git mv — C# ignores file paths and
+the csproj globs recursively), with Plugin/Protocol/SpikeUtil/MenuLoad staying at the source
+root. STRUCTURE.md now carries a `## Layout` section the gate reads, including the root
+`pack.ps1` exception. The workspace's "flat src/" convention is refined, not broken: it always
+targeted `src/<ModName>/` name-nesting; large mods use responsibility folders.
+**Rejected:** declaring src/ flat-by-exemption (the bucket would keep growing through Phase 4).
+
 ## 2026-08-31 — Borrowed worlds are RAM-only (never written to the save library)
 
 A visited world used to be staged as a real on-disk save slot and auto-loaded, with three
