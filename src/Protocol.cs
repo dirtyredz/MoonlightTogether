@@ -33,8 +33,9 @@ namespace MoonlightTogether
         /// <summary>World-changing verbs mirrored between host and visiting guest.</summary>
         public enum WorldVerb : byte
         {
-            Harvest = 1, // crop harvest completed (guid = the plant's grid object)
+            Harvest = 1, // a harvest completed (crop, forage, tree shake — guid = the grid object)
             Water = 2,   // plant crossed "watered today" (extra = water type asset guid)
+            Destroy = 3, // grid object destroyed (chop, shovel, scythe-clear — guid = the object)
         }
 
         [Flags]

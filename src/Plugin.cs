@@ -115,6 +115,8 @@ namespace MoonlightTogether
             harmony.PatchAll(typeof(BorrowedWorldLoader));
             harmony.PatchAll(typeof(DayRolloverGuard));
             harmony.PatchAll(typeof(WaterCapturePatch));
+            harmony.PatchAll(typeof(HarvestCapturePatch));
+            harmony.PatchAll(typeof(PickupSuppressorPatch));
             harmony.PatchAll(typeof(VisitDiagnostics));
             harmony.PatchAll(typeof(PauseMenuButton));
 

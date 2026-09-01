@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Reflection;
 using Chicken.Utilities;
 using HarmonyLib;
@@ -6,29 +7,36 @@ using UnityEngine;
 namespace MoonlightTogether
 {
     /// <summary>
-    /// Phase 4 slice 2 — interaction sync, first verbs (harvest + water). Symmetric action
-    /// mirroring: each side plays its own copy normally, broadcasts its world-changing
-    /// actions, and applies the peer's, so guest actions land in the HOST's real world (and
-    /// the guest's copy tracks the host's play). Mirroring only runs when a visit ties the
-    /// two worlds together: this side is visiting, or this side served its world to the peer.
+    /// Phase 4 slice 2 — interaction sync. Symmetric action mirroring: each side plays its
+    /// own copy normally, broadcasts its world-changing actions, and applies the peer's, so
+    /// guest actions land in the HOST's real world (and the guest's copy tracks the host's
+    /// play). Mirroring only runs when a visit ties the two worlds together: this side is
+    /// visiting, or this side served its world to the peer.
     ///
-    /// Capture: the game's own OnPlantHarvest signal (once per completed harvest) and a
-    /// ReceiveWater patch reporting the "watered today" threshold edge (WaterCapturePatch).
-    /// Apply: the live view's own mutation entry points — HarvestAndDestroyIfNeeded (with
-    /// produce suppressed: items must not fly to the wrong player) and the rain-path watering
-    /// recipe. Applying sets a guard so an applied action is never re-captured (echo loop).
+    /// Verbs: Harvest (crop signal + forage/tree-shake patches), Water (threshold-edge
+    /// patch), Destroy (the game's own grid-object-destroyed event — chop, shovel, clears).
+    /// Applying sets a guard so an applied action is never re-captured (echo loop), and the
+    /// produce-suppressor patch keeps replayed harvests from spraying items at the wrong
+    /// player. A short recently-sent window keeps a harvest's own destroy from double-sending.
     /// </summary>
     internal sealed class WorldActionSync : MonoBehaviour
     {
         /// <summary>True while replaying a peer action — capture hooks must stay silent.</summary>
         internal static bool Applying;
 
+        internal static WorldActionSync Instance;
+
+        private const float DedupWindow = 2f;
+
         private readonly ObserverCollection observers = new ObserverCollection();
+        private readonly Dictionary<SerializedGuid, float> recentlySent = new Dictionary<SerializedGuid, float>();
         private SessionSubscription session;
 
         private void Awake()
         {
-            observers.Listen(EventBus.OnPlantHarvest, HandleLocalHarvest);
+            Instance = this;
+            observers.Listen(EventBus.OnPlantHarvest, HandleLocalCropHarvest);
+            observers.Listen(EventBus.OnGridObjectDestroyed, HandleLocalDestroy);
             session = new SessionSubscription(s => s.OnWorldAction += Apply, s => s.OnWorldAction -= Apply);
         }
 
@@ -37,40 +45,68 @@ namespace MoonlightTogether
         private void Update() => session.Update();
 
         /// <summary>Mirroring applies only while a visit ties the two worlds together.</summary>
-        private static bool MirroringActive(out GhostSession session)
+        private static bool MirroringActive(out GhostSession active)
         {
-            session = GhostSession.Active;
-            return session != null && session.HandshakeOk
-                   && (VisitGuard.IsVisiting || session.ServedWorld)
+            active = GhostSession.Active;
+            return active != null && active.HandshakeOk
+                   && (VisitGuard.IsVisiting || active.ServedWorld)
                    && GamePersistence.Instance != null;
         }
 
         // ---- capture (local player did something) ----
 
-        private void HandleLocalHarvest(PlantHarvestableView view)
+        private void HandleLocalCropHarvest(PlantHarvestableView view)
+            => ReportHarvest(view != null ? view.GridObjectPersistence : null, "crop");
+
+        internal void ReportHarvest(GridObjectPersistence obj, string source)
         {
-            if (Applying || view == null || view.GridObjectPersistence == null) return;
-            if (!MirroringActive(out GhostSession session)) return;
+            if (Applying || obj == null) return;
+            bool active = MirroringActive(out GhostSession peer);
+            // Diagnostic on purpose: harvest mirroring failed silently in a test round — this
+            // line proves whether CAPTURE fired regardless of the gates.
+            MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Local {source} harvest of {obj.Guid} (mirroring {(active ? "on" : "off")}).");
+            if (!active) return;
+            MarkSent(obj.Guid);
             RoomAsset room = GamePersistence.CurrentRoomAsset;
-            session.SendWorldAction(Protocol.WorldVerb.Harvest,
+            peer.SendWorldAction(Protocol.WorldVerb.Harvest,
                 room != null ? room.SerializedGuid : default,
                 GamePersistence.Instance.CurrentRoomInstanceGuid,
-                view.GridObjectPersistence.Guid, default);
-            MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Sent harvest of {view.GridObjectPersistence.Guid}.");
+                obj.Guid, default);
         }
 
         internal static void ReportWatered(WaterableView view, WaterTypeAsset waterType)
         {
             if (Applying || view == null || view.GridObjectPersistence == null) return;
-            if (!MirroringActive(out GhostSession session)) return;
+            if (!MirroringActive(out GhostSession peer)) return;
+            Instance?.MarkSent(view.GridObjectPersistence.Guid);
             RoomAsset room = GamePersistence.CurrentRoomAsset;
-            session.SendWorldAction(Protocol.WorldVerb.Water,
+            peer.SendWorldAction(Protocol.WorldVerb.Water,
                 room != null ? room.SerializedGuid : default,
                 GamePersistence.Instance.CurrentRoomInstanceGuid,
                 view.GridObjectPersistence.Guid,
                 waterType != null ? waterType.SerializedGuid : default);
             MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Sent watering of {view.GridObjectPersistence.Guid}.");
         }
+
+        private void HandleLocalDestroy(GridObjectPersistence obj)
+        {
+            if (Applying || obj == null) return;
+            if (WorldVisit.Instance != null && WorldVisit.Instance.Busy) return; // world transitions
+            if (WasJustSent(obj.Guid)) return; // a harvest's own destroy — the peer's replay destroys theirs
+            if (!MirroringActive(out GhostSession peer)) return;
+            MarkSent(obj.Guid);
+            RoomAsset room = GamePersistence.CurrentRoomAsset;
+            peer.SendWorldAction(Protocol.WorldVerb.Destroy,
+                room != null ? room.SerializedGuid : default,
+                GamePersistence.Instance.CurrentRoomInstanceGuid,
+                obj.Guid, default);
+            MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Sent destroy of {obj.Guid}.");
+        }
+
+        private void MarkSent(SerializedGuid guid) => recentlySent[guid] = Time.time;
+
+        private bool WasJustSent(SerializedGuid guid)
+            => recentlySent.TryGetValue(guid, out float at) && Time.time - at < DedupWindow;
 
         // ---- apply (peer did something; replay it here) ----
 
@@ -90,6 +126,7 @@ namespace MoonlightTogether
                 {
                     case Protocol.WorldVerb.Harvest: ApplyHarvest(obj, sameRoom); break;
                     case Protocol.WorldVerb.Water: ApplyWater(obj, extra, sameRoom, room, roomInstance); break;
+                    case Protocol.WorldVerb.Destroy: ApplyDestroy(obj, sameRoom); break;
                 }
             }
             catch (System.Exception e)
@@ -116,16 +153,37 @@ namespace MoonlightTogether
                 MoonlightTogetherPlugin.Log.LogWarning($"[ActionSync] Harvest target {obj} not found here - skipped.");
                 return;
             }
-            PlantHarvestableView plant = gridView.GetGridComponent<PlantHarvestableView>();
-            if (plant == null || !plant.IsHarvestable)
+            if (!gridView.TryGetGridComponent(out IHarvestable harvestable) || harvestable == null)
+            {
+                MoonlightTogetherPlugin.Log.LogWarning($"[ActionSync] Harvest target {obj} has no harvestable component - skipped.");
+                return;
+            }
+            if (!harvestable.IsHarvestable)
             {
                 MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Harvest of {obj}: already harvested here - nothing to do.");
                 return;
             }
-            plant.HarvestAmount = 0; // produce must not fly to THIS player; the actor already got theirs
-            try { plant.HarvestAndDestroyIfNeeded(); }
-            finally { plant.HarvestAmount = -1; } // -1 = "no override" (the field's resting value)
+            harvestable.HarvestAndDestroyIfNeeded(); // produce stays put: PickupSuppressorPatch (Applying)
             MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Applied peer harvest of {obj}.");
+        }
+
+        private static void ApplyDestroy(SerializedGuid obj, bool sameRoom)
+        {
+            if (!sameRoom)
+            {
+                MoonlightTogetherPlugin.Log.LogWarning(
+                    $"[ActionSync] Peer destroyed {obj} in a room we don't have loaded - not applied (v1).");
+                return;
+            }
+            if (ViewsCollection.GridObjectViews.TryGet(obj, out IGridObjectView gridView) && gridView != null)
+            {
+                gridView.DestroyAsGridObject(0f, updateNavigationGraph: true);
+                MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Applied peer destroy of {obj}.");
+            }
+            else
+            {
+                MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Destroy of {obj}: already gone here - nothing to do.");
+            }
         }
 
         private static void ApplyWater(SerializedGuid obj, SerializedGuid typeGuid, bool sameRoom,
@@ -188,5 +246,51 @@ namespace MoonlightTogether
                 WorldActionSync.ReportWatered(__instance, waterTypeAsset);
             }
         }
+    }
+
+    /// <summary>
+    /// Forage and tree-shake harvests do NOT fire the crop OnPlantHarvest signal — capture
+    /// their own HarvestAndDestroyIfNeeded implementations. The prefix records whether the
+    /// call will actually harvest (it early-returns when not harvestable).
+    /// </summary>
+    [HarmonyPatch]
+    internal static class HarvestCapturePatch
+    {
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(SingleHarvestInteractable), nameof(SingleHarvestInteractable.HarvestAndDestroyIfNeeded))]
+        private static void ForageBefore(SingleHarvestInteractable __instance, out bool __state)
+            => __state = __instance.IsHarvestable;
+
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(SingleHarvestInteractable), nameof(SingleHarvestInteractable.HarvestAndDestroyIfNeeded))]
+        private static void ForageAfter(SingleHarvestInteractable __instance, bool __state)
+        {
+            if (__state) WorldActionSync.Instance?.ReportHarvest(__instance.GridObjectView?.GridObjectPersistence, "forage");
+        }
+
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(TreeHarvestShakeInteractable), nameof(TreeHarvestShakeInteractable.HarvestAndDestroyIfNeeded))]
+        private static void ShakeBefore(TreeHarvestShakeInteractable __instance, out bool __state)
+            => __state = __instance.IsHarvestable;
+
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(TreeHarvestShakeInteractable), nameof(TreeHarvestShakeInteractable.HarvestAndDestroyIfNeeded))]
+        private static void ShakeAfter(TreeHarvestShakeInteractable __instance, bool __state)
+        {
+            if (__state) WorldActionSync.Instance?.ReportHarvest(__instance.GridObjectPersistence, "tree-shake");
+        }
+    }
+
+    /// <summary>
+    /// While replaying a peer action, produce must not spray at THIS player — the actor
+    /// already got theirs on their own machine. One patch covers every harvest type (the
+    /// per-type HarvestAmount=0 trick broke forage, whose IsHarvestable derives from it).
+    /// </summary>
+    [HarmonyPatch]
+    internal static class PickupSuppressorPatch
+    {
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(PickupView), nameof(PickupView.InstantiateMultipleTowardsPlayer))]
+        private static bool SkipWhileApplying() => !WorldActionSync.Applying;
     }
 }
