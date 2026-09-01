@@ -256,7 +256,8 @@ namespace MoonlightTogether
     /// <summary>
     /// Forage and tree-shake harvests do NOT fire the crop OnPlantHarvest signal — capture
     /// their own HarvestAndDestroyIfNeeded implementations. The prefix records whether the
-    /// call will actually harvest (it early-returns when not harvestable).
+    /// call will actually harvest (it early-returns when not harvestable). Postfixes log
+    /// unconditionally while the dead-capture hunt is on.
     /// </summary>
     [HarmonyPatch]
     internal static class HarvestCapturePatch
@@ -270,6 +271,7 @@ namespace MoonlightTogether
         [HarmonyPatch(typeof(SingleHarvestInteractable), nameof(SingleHarvestInteractable.HarvestAndDestroyIfNeeded))]
         private static void ForageAfter(SingleHarvestInteractable __instance, bool __state)
         {
+            MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Forage HarvestAndDestroy ran (was harvestable: {__state}).");
             if (__state) WorldActionSync.Instance?.ReportHarvest(__instance.GridObjectView?.GridObjectPersistence, "forage");
         }
 
@@ -282,7 +284,43 @@ namespace MoonlightTogether
         [HarmonyPatch(typeof(TreeHarvestShakeInteractable), nameof(TreeHarvestShakeInteractable.HarvestAndDestroyIfNeeded))]
         private static void ShakeAfter(TreeHarvestShakeInteractable __instance, bool __state)
         {
+            MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Tree-shake HarvestAndDestroy ran (was harvestable: {__state}).");
             if (__state) WorldActionSync.Instance?.ReportHarvest(__instance.GridObjectPersistence, "tree-shake");
+        }
+    }
+
+    /// <summary>
+    /// Dead-capture hunt net (temporary diagnostics): logs the game's own choke points so a
+    /// test round NAMES what the player's actions actually are — which interactable type an
+    /// interact resolves to, every crop-harvest call, and every grid-object destroy —
+    /// independent of whether our capture layer sees them.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class CaptureHuntDiagnostics
+    {
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(PlantHarvestableView), nameof(PlantHarvestableView.HarvestAndDestroyIfNeeded))]
+        private static void CropHarvestRan(PlantHarvestableView __instance)
+            => MoonlightTogetherPlugin.Log.LogInfo(
+                $"[ActionSync] Crop HarvestAndDestroy ran on {__instance.GridObjectPersistence?.Guid}.");
+
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(GridObjectView), nameof(GridObjectView.DestroyAsGridObject), typeof(float), typeof(bool))]
+        private static void GridObjectDestroyRan(GridObjectView __instance)
+            => MoonlightTogetherPlugin.Log.LogInfo(
+                $"[ActionSync] DestroyAsGridObject ran on {__instance.GridObjectPersistence?.Guid} ({__instance.name}).");
+
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(InteractionDefaultState), "OnActivate")]
+        private static void InteractionResolved(InteractionDefaultState __instance)
+        {
+            try
+            {
+                var interactable = Traverse.Create(__instance).Property("data").GetValue<StateData>()?.Get<IInteractable>(1);
+                MoonlightTogetherPlugin.Log.LogInfo(
+                    $"[ActionSync] Player interacted with: {interactable?.GetType().Name ?? "(unknown)"}.");
+            }
+            catch (System.Exception) { /* diagnostics only */ }
         }
     }
 
