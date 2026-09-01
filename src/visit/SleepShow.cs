@@ -130,7 +130,33 @@ namespace MoonlightTogether
             {
                 state = ShowState.None;
                 MoonlightTogetherPlugin.Log.LogInfo("[SleepShow] Day-change screens done - swapping in the host's new day.");
+                ExitDirectorState();
                 StartCover(0.5f);
+            }
+        }
+
+        /// <summary>
+        /// Leave the cutscene state DETERMINISTICALLY. On exit the engine walks the current
+        /// node's graph transitions to find what runs next — our forged node has no graph, so
+        /// that walk can die and leave the director state active forever, its input-blocker
+        /// and save-blocker armed (observed: dead quit/menu buttons after the swap). Forcing
+        /// the default state runs the director's full OnDeactivate cleanup while the world is
+        /// still valid.
+        /// </summary>
+        private static void ExitDirectorState()
+        {
+            try
+            {
+                var app = AppGameStateMachine.Instance;
+                if (app != null && app.CurrentState is GameDirectorStateMachine)
+                {
+                    MoonlightTogetherPlugin.Log.LogInfo("[SleepShow] Leaving the cutscene state cleanly.");
+                    app.GotoState<GameDefaultState>(System.Array.Empty<object>());
+                }
+            }
+            catch (System.Exception e)
+            {
+                MoonlightTogetherPlugin.Log.LogWarning($"[SleepShow] Director-state exit failed: {e.Message}");
             }
         }
 
@@ -167,7 +193,9 @@ namespace MoonlightTogether
             if (Time.time >= coverAssertAt)
             {
                 coverAssertAt = Time.time + 0.5f;
-                if (!screen.IsOverlayFadedIn) screen.SetOverlayActive(true, showLoadingWidget: true);
+                // Unconditional: the menu hides the overlay SCREEN without resetting its
+                // faded-in flag, so a flag-gated re-assert let the menu flash through.
+                screen.SetOverlayActive(true, showLoadingWidget: true);
             }
         }
     }

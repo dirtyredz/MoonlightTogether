@@ -40,10 +40,13 @@ namespace MoonlightTogether
 
         /// <summary>True when we're standing IN the borrowed world with no transition in
         /// flight — the semantic "visit has settled" query (SleepShow's wake-up cue), so
-        /// callers never inspect loader internals themselves.</summary>
+        /// callers never inspect loader internals themselves. Requires the player view: the
+        /// world DATA loads well before the room visually exists, and "settled" means
+        /// standing in it, not merely loaded.</summary>
         internal bool SettledInBorrowedWorld =>
             !Busy && VisitGuard.IsVisiting
-            && ReferenceEquals(GamePersistence.Instance, BorrowedWorldLoader.Loaded);
+            && ReferenceEquals(GamePersistence.Instance, BorrowedWorldLoader.Loaded)
+            && Chicken.Utilities.MonoBehaviourSingleton<PlayerView>.Exists;
         private static bool autoVisitQueued;
         private static bool seamlessQueued;
         private EntityCustomizationPersistence myDiskLook;
