@@ -1,5 +1,7 @@
 using Chicken.UI;
 using Chicken.Utilities;
+using Entity.Behaviours;
+using HarmonyLib;
 using UnityEngine;
 
 namespace MoonlightTogether
@@ -39,14 +41,23 @@ namespace MoonlightTogether
         private float coverAssertAt;
         private float coverTimeoutAt;
 
+        // Sleep cinematic: when the host sleeps and a coffin is at hand, the guest's game
+        // plays the REAL sleep cutscene on the old copy (day-advance stays blocked; the guest
+        // saw exactly this run safely in testing) — the resync is held until the wake-up,
+        // then a quick black dip swaps in the new world.
+        private enum SleepShow { None, WaitingForCutscene, CutsceneRunning }
+        private SleepShow sleepShow;
+        private float sleepShowTimeoutAt;
+
         private void Update()
         {
             ResubscribeIfSessionChanged();
             SendIfDue();
             DrivePassOutGuard();
+            DriveSleepCinematic();
             DriveSleepCover();
 
-            if (resyncDueAt > 0f && Time.time >= resyncDueAt)
+            if (resyncDueAt > 0f && Time.time >= resyncDueAt && sleepShow == SleepShow.None)
             {
                 resyncDueAt = 0f;
                 WorldVisit.Instance?.RequestResync();
@@ -94,14 +105,75 @@ namespace MoonlightTogether
 
         private void HandleHostSleep()
         {
-            if (!VisitGuard.IsVisiting || covering) return;
+            if (!VisitGuard.IsVisiting || covering || sleepShow != SleepShow.None) return;
+
+            if (TryStartSleepCinematic())
+            {
+                MoonlightTogetherPlugin.Log.LogInfo("[Heartbeat] Host is going to sleep - climbing into a coffin with them.");
+                sleepShow = SleepShow.WaitingForCutscene;
+                sleepShowTimeoutAt = Time.time + 15f;
+                return;
+            }
+            StartCover(1.2f); // no coffin at hand (or mid-cutscene): plain fade cover
+            MoonlightTogetherPlugin.Log.LogInfo("[Heartbeat] Host is going to sleep - fading out with them.");
+        }
+
+        /// <summary>Play the game's own coffin-sleep cutscene on the borrowed copy: grab a
+        /// coffin in the current room, mirror what its interaction does (last-slept guid +
+        /// cutscene event). The day-advance inside stays blocked by DayRolloverGuard —
+        /// verified safe by an actual guest sleep in testing.</summary>
+        private static bool TryStartSleepCinematic()
+        {
+            if (EntityPlayerConfiner.IsPlayerConfined.Value) return false; // already in a cutscene/dialog
+            var coffin = FindObjectOfType<PlayerCoffin>();
+            if (coffin == null || coffin.GridObjectPersistence == null) return false;
+            var evt = AccessTools.Field(typeof(PlayerCoffin), "eventAsset")?.GetValue(coffin) as EventAsset;
+            if (evt == null) return false;
+            GamePersistence.Instance.Player.LastSleptCoffinGuid = coffin.GridObjectPersistence.Guid;
+            evt.Dispatch();
+            return true;
+        }
+
+        private void DriveSleepCinematic()
+        {
+            if (sleepShow == SleepShow.None) return;
+
+            bool confined = EntityPlayerConfiner.IsPlayerConfined.Value;
+            if (sleepShow == SleepShow.WaitingForCutscene)
+            {
+                if (confined)
+                {
+                    sleepShow = SleepShow.CutsceneRunning;
+                    sleepShowTimeoutAt = Time.time + 180f;
+                }
+                else if (Time.time >= sleepShowTimeoutAt)
+                {
+                    MoonlightTogetherPlugin.Log.LogWarning("[Heartbeat] Sleep cutscene never started - falling back to the fade cover.");
+                    sleepShow = SleepShow.None;
+                    StartCover(0.6f);
+                }
+                return;
+            }
+
+            // CutsceneRunning: the wake-up (confinement released) is the cue — quick black
+            // dip, and the held resync fires underneath it.
+            if (!confined || Time.time >= sleepShowTimeoutAt)
+            {
+                sleepShow = SleepShow.None;
+                MoonlightTogetherPlugin.Log.LogInfo("[Heartbeat] Sleep cutscene finished - swapping in the host's new day.");
+                StartCover(0.5f);
+                if (resyncDueAt > 0f) resyncDueAt = Time.time + 0.6f; // fire just after the dip starts
+            }
+        }
+
+        private void StartCover(float fadeSeconds)
+        {
             var screen = UIScreen<TransitionScreen>.Instance;
             if (screen == null) return;
-            MoonlightTogetherPlugin.Log.LogInfo("[Heartbeat] Host is going to sleep - fading out with them.");
             covering = true;
-            coverAssertAt = Time.time + 1.6f; // let the initial fade play before hard-asserting
+            coverAssertAt = Time.time + fadeSeconds + 0.4f; // let the initial fade play before hard-asserting
             coverTimeoutAt = Time.time + 90f;
-            screen.FadeInOverlay(1.2f, null, null, showLoadingWidget: true);
+            screen.FadeInOverlay(fadeSeconds, null, null, showLoadingWidget: true);
         }
 
         /// <summary>Hold the screen black through exit → menu → load (re-asserting, since the
