@@ -24,22 +24,17 @@ namespace MoonlightTogether
         internal static bool Applying;
 
         private readonly ObserverCollection observers = new ObserverCollection();
-        private GhostSession subscribed;
+        private SessionSubscription session;
 
         private void Awake()
         {
             observers.Listen(EventBus.OnPlantHarvest, HandleLocalHarvest);
+            session = new SessionSubscription(s => s.OnWorldAction += Apply, s => s.OnWorldAction -= Apply);
         }
 
         private void OnDestroy() => observers.UnobserveAndClear();
 
-        private void Update()
-        {
-            if (GhostSession.Active == subscribed) return;
-            if (subscribed != null) subscribed.OnWorldAction -= Apply;
-            subscribed = GhostSession.Active;
-            if (subscribed != null) subscribed.OnWorldAction += Apply;
-        }
+        private void Update() => session.Update();
 
         /// <summary>Mirroring applies only while a visit ties the two worlds together.</summary>
         private static bool MirroringActive(out GhostSession session)

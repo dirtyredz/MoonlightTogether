@@ -2,6 +2,22 @@
 
 Newest first. Each entry: what we decided, why, and what we rejected.
 
+## 2026-09-01 — Phase 4 build-out decisions (slices 1–3 shipped)
+
+Follow-through calls made while building what PHASE4-INTERACTION-SYNC.md designed:
+- **Produce suppression on replay**: a replayed harvest sets `HarvestAmount = 0` around the
+  call so items never fly to the non-acting player; only the actor gets produce. **Rejected:**
+  redirecting produce to the ghost (cross-save inventory is its own later design).
+- **Day rollover = full world resync**, not calendar patching: bumping the guest's `TotalDay`
+  would trigger local per-room crop re-simulation and fork the copy. **Rejected:** suppressing
+  `DailyProcessor` (fights the whole load pipeline).
+- **Sleep visuals: day-change screens via forged Director node, fade-cover fallback** — the
+  user rejected coffin-acting; the screens tour is entered through the game's own director
+  state with a fabricated `DailyUpdateNode` (see GOTCHAS). **Rejected:** replaying the coffin
+  cutscene (coffin-dependent, teleports the player), plain black only (flat experience).
+- **Host never serializes mid-cutscene** (guest retries): a mid-sleep snapshot shipped a
+  half-finished wake-up state once — see GOTCHAS.
+
 ## 2026-09-01 — src/ reorganized into responsibility folders (Layout declared)
 
 The harness's new placement gate capped flat code buckets at 12 files; src/ had 31. Split into

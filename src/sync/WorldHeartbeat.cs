@@ -1,7 +1,4 @@
-using Chicken.UI;
 using Chicken.Utilities;
-using Entity.Behaviours;
-using HarmonyLib;
 using UnityEngine;
 
 namespace MoonlightTogether
@@ -14,8 +11,8 @@ namespace MoonlightTogether
     ///
     /// While visiting, the guest's own day is frozen: the game's IsPassOutPrevented variable
     /// suppresses the end-of-day faint (restored on exit), and DayRolloverGuard blocks every
-    /// remaining local day-advance path. Day changes on the HOST are logged only — slice 3
-    /// answers them with a fresh world transfer.
+    /// remaining local day-advance path. A HOST day change schedules a fresh world transfer
+    /// (the resync); what the guest SEES during it lives in SleepShow (src/visit/).
     /// </summary>
     internal sealed class WorldHeartbeat : MonoBehaviour
     {
@@ -27,7 +24,7 @@ namespace MoonlightTogether
         private const float ResyncDelay = 5f;
         private const float ResyncRetryInterval = 90f;
 
-        private GhostSession subscribed;
+        private SessionSubscription session;
         private float nextSend;
         private int resyncRequestedForDay = int.MinValue;
         private float resyncDueAt;
@@ -35,55 +32,31 @@ namespace MoonlightTogether
         private bool passOutGuardArmed;
         private bool passOutPreviousValue;
 
-        // Sleep cover: the guest's screen goes black WITH the host's sleep fade and stays
-        // black through the resync + menu hop, so the swap looks like sleeping, not loading.
-        private bool covering;
-        private float coverAssertAt;
-        private float coverTimeoutAt;
-
-        // Sleep cinematic: when the host sleeps and a coffin is at hand, the guest's game
-        // plays the REAL sleep cutscene on the old copy (day-advance stays blocked; the guest
-        // saw exactly this run safely in testing) — the resync is held until the wake-up,
-        // then a quick black dip swaps in the new world.
-        private enum SleepShow { None, WaitingForCutscene, CutsceneRunning }
-        private SleepShow sleepShow;
-        private float sleepShowTimeoutAt;
+        private void Awake()
+        {
+            session = new SessionSubscription(
+                s => { s.OnHeartbeat += Apply; s.OnHostSleep += HandleHostSleep; },
+                s => { s.OnHeartbeat -= Apply; s.OnHostSleep -= HandleHostSleep; });
+        }
 
         private void Update()
         {
             HookDayEndWhenReady();
-            ResubscribeIfSessionChanged();
+            session.Update();
             SendIfDue();
             DrivePassOutGuard();
-            DriveSleepCinematic();
-            DriveSleepCover();
 
-            if (resyncDueAt > 0f && Time.time >= resyncDueAt && sleepShow == SleepShow.None)
+            bool showHolding = SleepShow.Instance != null && SleepShow.Instance.HoldingResync;
+            if (resyncDueAt > 0f && Time.time >= resyncDueAt && !showHolding)
             {
                 resyncDueAt = 0f;
                 WorldVisit.Instance?.RequestResync();
             }
         }
 
-        private void ResubscribeIfSessionChanged()
-        {
-            if (GhostSession.Active == subscribed) return;
-            if (subscribed != null)
-            {
-                subscribed.OnHeartbeat -= Apply;
-                subscribed.OnHostSleep -= HandleHostSleep;
-            }
-            subscribed = GhostSession.Active;
-            if (subscribed != null)
-            {
-                subscribed.OnHeartbeat += Apply;
-                subscribed.OnHostSleep += HandleHostSleep;
-            }
-        }
-
-        // Host: announce the end-of-day sequence the moment it starts, so a visiting guest
-        // fades out in step with our own sleep fade. Registered LAZILY — the event library
-        // is an addressable that does not exist yet at plugin startup (a Start()-time
+        // Host: announce the end-of-day sequence the moment it starts, so a visiting guest's
+        // SleepShow starts in step with our own sleep fade. Registered LAZILY — the event
+        // library is an addressable that does not exist yet at plugin startup (a Start()-time
         // registration silently hooked nothing and the whole sleep-show stayed inert).
         private bool dayEndHooked;
 
@@ -101,153 +74,28 @@ namespace MoonlightTogether
 
         private void HandleLocalDayEnd()
         {
-            GhostSession session = GhostSession.Active;
-            if (session != null && session.HandshakeOk && session.ServedWorld && !VisitGuard.IsVisiting)
+            GhostSession active = GhostSession.Active;
+            if (active != null && active.HandshakeOk && active.ServedWorld && !VisitGuard.IsVisiting)
             {
-                session.SendHostSleep();
+                active.SendHostSleep();
             }
         }
 
-        private void HandleHostSleep()
-        {
-            if (!VisitGuard.IsVisiting || covering || sleepShow != SleepShow.None) return;
-
-            if (TryStartDayChangeScreens())
-            {
-                MoonlightTogetherPlugin.Log.LogInfo("[Heartbeat] Host is going to sleep - showing the day-change screens.");
-                sleepShow = SleepShow.WaitingForCutscene;
-                sleepShowTimeoutAt = Time.time + 10f;
-                return;
-            }
-            StartCover(1.2f); // mid-cutscene or entry failed: plain fade cover
-            MoonlightTogetherPlugin.Log.LogInfo("[Heartbeat] Host is going to sleep - fading out with them.");
-        }
-
-        /// <summary>
-        /// Cut straight to the game's day-change screens (calendar / income / unlocks), no
-        /// coffin needed: build a real DailyUpdateNode, plant it in a DirectorNodeRef's node
-        /// cache (the resolver returns the cached instance as long as SOME graph asset is
-        /// referenced), and enter the game's own director state with that context. The engine
-        /// then runs its authentic path — director state activates fully (input works) and
-        /// tours the reward screens computed from this copy of the host's world. We never
-        /// need to exit cleanly: when the screens close, the world swap replaces everything.
-        /// </summary>
-        private static bool TryStartDayChangeScreens()
-        {
-            try
-            {
-                if (EntityPlayerConfiner.IsPlayerConfined.Value) return false; // already in a cutscene/dialog
-                if (AppGameStateMachine.Instance == null) return false;
-
-                Director.Core.DirectorAsset anyGraph = null;
-                foreach (var asset in Asset.GetAll<Director.Core.DirectorAsset>()) { anyGraph = asset; break; }
-                if (anyGraph == null) return false;
-
-                var nodeRef = new Director.Core.DirectorNodeRef();
-                nodeRef.DirectorAssetRef.Asset = anyGraph; // only role: pass the resolver's null-gate
-                object cache = AccessTools.Field(typeof(Director.Core.DirectorNodeRef), "node").GetValue(nodeRef);
-                AccessTools.Property(cache.GetType(), "Value").SetValue(cache, new Director.Nodes.DailyUpdateNode());
-
-                var context = new Director.Core.ExecutionContext();
-                AccessTools.Field(typeof(Director.Core.ExecutionContext), "nodeRef").SetValue(context, nodeRef);
-
-                AppGameStateMachine.Instance.GotoState<GameDirectorStateMachine>(new object[] { context });
-                return true;
-            }
-            catch (System.Exception e)
-            {
-                MoonlightTogetherPlugin.Log.LogWarning($"[Heartbeat] Day-change screens entry failed ({e.Message}) - using the fade cover.");
-                return false;
-            }
-        }
-
-        private void DriveSleepCinematic()
-        {
-            if (sleepShow == SleepShow.None) return;
-
-            var menu = UIScreen<DailyUpdateMenuScreen>.Instance;
-            bool showing = menu != null && menu.IsShowing;
-            if (sleepShow == SleepShow.WaitingForCutscene)
-            {
-                if (showing)
-                {
-                    sleepShow = SleepShow.CutsceneRunning;
-                    sleepShowTimeoutAt = Time.time + 300f; // the guest tours at their own pace
-                }
-                else if (Time.time >= sleepShowTimeoutAt)
-                {
-                    MoonlightTogetherPlugin.Log.LogWarning("[Heartbeat] Day-change screens never appeared - falling back to the fade cover.");
-                    sleepShow = SleepShow.None;
-                    StartCover(0.6f);
-                }
-                return;
-            }
-
-            // CutsceneRunning: the screens closing is the cue — quick black dip, and the held
-            // resync fires underneath it.
-            if (!showing || Time.time >= sleepShowTimeoutAt)
-            {
-                sleepShow = SleepShow.None;
-                MoonlightTogetherPlugin.Log.LogInfo("[Heartbeat] Day-change screens done - swapping in the host's new day.");
-                StartCover(0.5f);
-                if (resyncDueAt > 0f) resyncDueAt = Time.time + 0.6f; // fire just after the dip starts
-            }
-        }
-
-        private void StartCover(float fadeSeconds)
-        {
-            var screen = UIScreen<TransitionScreen>.Instance;
-            if (screen == null) return;
-            covering = true;
-            coverAssertAt = Time.time + fadeSeconds + 0.4f; // let the initial fade play before hard-asserting
-            coverTimeoutAt = Time.time + 90f;
-            screen.FadeInOverlay(fadeSeconds, null, null, showLoadingWidget: true);
-        }
-
-        /// <summary>Hold the screen black through exit → menu → load (re-asserting, since the
-        /// menu and load pipeline clear the overlay on their own schedule), then fade back in
-        /// once we're standing in the host's NEW day.</summary>
-        private void DriveSleepCover()
-        {
-            if (!covering) return;
-            var screen = UIScreen<TransitionScreen>.Instance;
-            if (screen == null) { covering = false; return; }
-
-            bool arrived = VisitGuard.IsVisiting
-                           && GamePersistence.Instance != null
-                           && ReferenceEquals(GamePersistence.Instance, BorrowedWorldLoader.Loaded)
-                           && WorldVisit.Instance != null && !WorldVisit.Instance.Busy
-                           && GamePersistence.Instance.Time.TotalDay >= resyncRequestedForDay
-                           && resyncRequestedForDay != int.MinValue;
-            bool visitDied = GamePersistence.Instance != null && !VisitGuard.IsVisiting; // kicked/left
-            if (arrived || visitDied || Time.time >= coverTimeoutAt)
-            {
-                covering = false;
-                MoonlightTogetherPlugin.Log.LogInfo("[Heartbeat] Waking up in the host's new day.");
-                screen.FadeOutOverlay(1.2f);
-                return;
-            }
-
-            if (Time.time >= coverAssertAt)
-            {
-                coverAssertAt = Time.time + 0.5f;
-                if (!screen.IsOverlayFadedIn) screen.SetOverlayActive(true, showLoadingWidget: true);
-            }
-        }
+        private void HandleHostSleep() => SleepShow.Instance?.BeginHostSleep();
 
         private void SendIfDue()
         {
             if (Time.time < nextSend) return;
             nextSend = Time.time + SendInterval;
 
-            GhostSession session = GhostSession.Active;
-            if (session == null || !session.HandshakeOk) return;
+            GhostSession active = GhostSession.Active;
+            if (active == null || !active.HandshakeOk) return;
             if (GamePersistence.Instance == null || VisitGuard.IsVisiting) return; // only OWN worlds broadcast
 
             WeatherAsset weather = MonoBehaviourSingleton<WeatherController>.Exists
                 ? MonoBehaviourSingleton<WeatherController>.Instance.CurrentWeather
                 : null;
-            session.SendHeartbeat(
+            active.SendHeartbeat(
                 GamePersistence.Instance.Time.DayProgression,
                 GamePersistence.Instance.Time.TotalDay,
                 weather != null ? weather.SerializedGuid : default);
@@ -281,6 +129,7 @@ namespace MoonlightTogether
                 resyncRequestedForDay = totalDay;
                 resyncRetryAt = Time.time + ResyncRetryInterval;
                 resyncDueAt = Time.time + ResyncDelay;
+                SleepShow.Instance?.ExpectHostDay(totalDay);
                 MoonlightTogetherPlugin.Log.LogInfo(
                     $"[Heartbeat] Host is on day {totalDay}, this copy is on day {time.TotalDay} (they slept) - fetching a fresh copy of their world in {ResyncDelay:0}s.");
             }

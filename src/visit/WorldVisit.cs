@@ -25,7 +25,13 @@ namespace MoonlightTogether
 
         private enum Stage { Idle, AwaitingBlob, WaitingForMenu, MenuNotice, MenuExit }
 
-        private void Awake() => Instance = this;
+        private void Awake()
+        {
+            Instance = this;
+            session = new SessionSubscription(
+                s => { s.OnWorldRequested += HandleWorldRequested; s.OnWorldBlobReceived += HandleWorldBlob; },
+                s => { s.OnWorldRequested -= HandleWorldRequested; s.OnWorldBlobReceived -= HandleWorldBlob; });
+        }
 
         private Stage stage = Stage.Idle;
 
@@ -34,7 +40,7 @@ namespace MoonlightTogether
         private static bool autoVisitQueued;
         private static bool seamlessQueued;
         private EntityCustomizationPersistence myDiskLook;
-        private GhostSession subscribed;
+        private SessionSubscription session;
 
         /// <summary>
         /// Seamless join: guest is at the main menu — read their look straight from their most
@@ -64,7 +70,7 @@ namespace MoonlightTogether
         {
             VisitGuard.RunLegacyCleanupSweep(stage == Stage.Idle);
             VisitGuard.RepairLastPlayedPointer(homeGuid);
-            ResubscribeIfSessionChanged();
+            session.Update();
 
             if (UnityEngine.Input.GetKeyDown(MoonlightTogetherPlugin.VisitKey.Value)) HandleVisitKey();
 
@@ -215,22 +221,6 @@ namespace MoonlightTogether
             stage = Stage.AwaitingBlob;
             requestTimeoutAt = Time.time + 60f;
             GhostSession.Active.RequestWorld();
-        }
-
-        private void ResubscribeIfSessionChanged()
-        {
-            if (GhostSession.Active == subscribed) return;
-            if (subscribed != null)
-            {
-                subscribed.OnWorldRequested -= HandleWorldRequested;
-                subscribed.OnWorldBlobReceived -= HandleWorldBlob;
-            }
-            subscribed = GhostSession.Active;
-            if (subscribed != null)
-            {
-                subscribed.OnWorldRequested += HandleWorldRequested;
-                subscribed.OnWorldBlobReceived += HandleWorldBlob;
-            }
         }
 
         /// <summary>Peer wants to visit US: serialize the live world and stream it over.</summary>

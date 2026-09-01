@@ -82,6 +82,24 @@ research pass; grows with the project.
 - **Pick visible slots for appearance tests** — the first mutation picked makeup, invisible
   at 2m. Prefer Hair/Top/Outfit slots.
 
+## Found in Phase 4 (interaction sync, 2026-09-01)
+
+- **Addressable libraries do NOT exist at plugin startup.** Registering a listener on
+  `AddressableLibrary<EventLibrary>.Instance.OnDayEnd` in `Start()` silently hooked nothing
+  (`Instance` still null) — the whole sleep-show shipped inert across three builds before this
+  surfaced. Hook addressable-library events LAZILY from `Update()` once `Instance` is non-null
+  (see `WorldHeartbeat.HookDayEndWhenReady`).
+- **Never serialize the world mid-cutscene.** A snapshot taken while `EntityPlayerConfiner.
+  IsPlayerConfined` or `GameDirectorStateMachine.IsActive` captures the player in a
+  half-finished cutscene state; a guest loading it lands in limbo (observed: guest woke inside
+  the coffin with dead pause-menu buttons). `WorldVisit.HandleWorldRequested` refuses and lets
+  the guest's 3s re-request loop pick it up after the cutscene.
+- **The day-change screens are enterable only via a forged Director node.** `SleepShow.
+  TryStartDayChangeScreens` reflects into `DirectorNodeRef`'s private `node` cache and
+  `ExecutionContext`'s private `nodeRef` to fake a `DailyUpdateNode` entry — deliberate,
+  contained, try/caught with a fade-cover fallback, but it WILL break if a game update
+  reshapes those internals. Re-verify after every game patch.
+
 ## Found in the decompile (research pass)
 
 - **Never clone the `PlayerView` prefab.** Its `Awake` steals the `MonoBehaviourSingleton`,

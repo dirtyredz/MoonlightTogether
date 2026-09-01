@@ -44,7 +44,9 @@ nesting, not responsibility folders).
 | `src/ghost/GhostHeldItem.cs` | Grip-follower + the grab-locator cascade (rig ships its Locators unwired) |
 | `src/visit/WorldVisit.cs` | Phase 3 visiting: request/serve snapshots, identity graft (live or from save file), go-home, host-drop kick |
 | `src/visit/BorrowedWorldLoader.cs` | Harmony load-intercept: serves the borrowed world from RAM (never the save library) |
-| `src/sync/WorldHeartbeat.cs` | Phase 4: own-world clock/day/weather broadcast + visiting-side apply + pass-out guard |
+| `src/sync/WorldHeartbeat.cs` | Phase 4: clock/day/weather broadcast + visiting-side apply, pass-out guard, resync scheduling |
+| `src/visit/SleepShow.cs` | Guest-side sleep presentation: day-change screens (forged-node entry) or fade cover, swap timing |
+| `src/session/SessionSubscription.cs` | The session-rebind idiom, named once (resubscribe when GhostSession.Active changes) |
 | `src/sync/DayRolloverGuard.cs` | Harmony blocks while visiting: day advance + the coffin interaction (host owns the calendar) |
 | `src/sync/WorldActionSync.cs` | Phase 4: harvest/water mirroring — capture (OnPlantHarvest + water threshold patch), apply, loop guard |
 | `src/ui/ConnectPanel.cs` | Play Together menu via the game's own GenericPopupScreen: friend invites, stop confirm |

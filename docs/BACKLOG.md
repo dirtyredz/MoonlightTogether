@@ -92,6 +92,10 @@ never `LookAtDirection`; direct rotation writes; damped Speed; idle CrossFade re
 - [ ] Steam Deck / Proton check for BepInEx + P2P
 - [ ] True form ghost bodies (BodyView swap on the puppet)
 
+- [ ] WATCH: GhostSession per-message pattern (enum + encode/decode + event + Send + else-if)
+      is at 10 types; the review threshold for extracting a dispatch registry is the 11th/12th.
+      The Heartbeat/WorldAction/HostSleep relay triplet is the duplication to fold first.
+
 ## Known issues
 
 - Ghost head-look polish removed (no independent head tracking) — deliberate; see GOTCHAS

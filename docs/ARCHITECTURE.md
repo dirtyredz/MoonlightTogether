@@ -26,10 +26,15 @@ apply to friend's puppet  ◄──┴────────────┴─
   animation mirroring, stripped of camera/input/persistence hooks.
 - **No world state crosses the wire in ghost mode.** Presence/appearance/held-item/action
   messages only, behind a version handshake (Hello every 2s; mismatch refuses the session).
-- **World visiting (Phase 3 v1, shipped early — see DECISIONS)** is the one exception: on an
-  explicit request, the host streams a whole-save snapshot (game serializer, 32KB paced
-  chunks) which the guest stages into a throwaway save slot with its own look grafted in;
-  VisitGuard suppresses every save of the borrowed world, and the visit key round-trips home.
+- **World visiting (Phase 3 v1, shipped early — see DECISIONS):** on an explicit request, the
+  host streams a whole-save snapshot (game serializer, 32KB paced chunks) which the guest
+  holds IN RAM (BorrowedWorldLoader serves it to the load pipeline — never the save library)
+  with its own look grafted in; VisitGuard suppresses every save of the borrowed world.
+- **Interaction sync (Phase 4, once a visit ties the worlds):** three more world-state
+  channels ride the same transport — a 2s heartbeat (clock/day/weather, host-authoritative),
+  WorldAction mirroring (harvest/water replayed on the peer's world), and HostSleep + a full
+  world re-transfer whenever the host's day rolls (the guest's copy never trails by a day).
+  Design detail in PHASE4-INTERACTION-SYNC.md.
 
 ## External interfaces
 

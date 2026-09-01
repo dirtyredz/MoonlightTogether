@@ -99,6 +99,7 @@ namespace MoonlightTogether
             host.AddComponent<SessionHud>();
             host.AddComponent<WorldVisit>();
             host.AddComponent<WorldHeartbeat>();
+            host.AddComponent<SleepShow>();
             host.AddComponent<WorldActionSync>();
             if (DevMode.Value)
             {
