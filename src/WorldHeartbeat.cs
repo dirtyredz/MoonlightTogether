@@ -51,6 +51,7 @@ namespace MoonlightTogether
 
         private void Update()
         {
+            HookDayEndWhenReady();
             ResubscribeIfSessionChanged();
             SendIfDue();
             DrivePassOutGuard();
@@ -80,15 +81,19 @@ namespace MoonlightTogether
             }
         }
 
-        /// <summary>Host: announce the end-of-day sequence the moment it starts, so a visiting
-        /// guest fades out in step with our own sleep fade.</summary>
-        private void Start()
+        // Host: announce the end-of-day sequence the moment it starts, so a visiting guest
+        // fades out in step with our own sleep fade. Registered LAZILY — the event library
+        // is an addressable that does not exist yet at plugin startup (a Start()-time
+        // registration silently hooked nothing and the whole sleep-show stayed inert).
+        private bool dayEndHooked;
+
+        private void HookDayEndWhenReady()
         {
+            if (dayEndHooked) return;
             var dayEnd = AddressableLibrary<EventLibrary>.Instance?.OnDayEnd;
-            if (dayEnd != null)
-            {
-                dayEnd.AddListener(HandleLocalDayEnd);
-            }
+            if (dayEnd == null) return;
+            dayEnd.AddListener(HandleLocalDayEnd);
+            dayEndHooked = true;
         }
 
         private void OnDestroy()

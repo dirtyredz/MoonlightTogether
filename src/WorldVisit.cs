@@ -241,6 +241,15 @@ namespace MoonlightTogether
                 MoonlightTogetherPlugin.Log.LogWarning("[Visit] Peer requested our world but no save is loaded - ignored.");
                 return;
             }
+            // Never serialize mid-cutscene (sleep sequence above all): the snapshot would
+            // capture our player in a half-finished wake-up state, and the guest loading it
+            // lands in cutscene limbo with dead menus (seen in testing: "woke up in the
+            // coffin, game locked"). The guest re-requests every 3s until we're free.
+            if (Entity.Behaviours.EntityPlayerConfiner.IsPlayerConfined.Value || GameDirectorStateMachine.IsActive)
+            {
+                MoonlightTogetherPlugin.Log.LogInfo("[Visit] Peer requested our world mid-cutscene - serving once it finishes (they retry).");
+                return;
+            }
             MoonlightTogetherPlugin.Log.LogInfo("[Visit] Peer requested our world - serializing...");
             byte[] blob = SerializationUtility.SerializeData(GamePersistence.Instance);
             GhostSession.Active?.SendWorldBlob(blob);
