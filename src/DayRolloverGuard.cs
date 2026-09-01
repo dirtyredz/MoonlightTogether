@@ -22,5 +22,17 @@ namespace MoonlightTogether
             MoonlightTogetherPlugin.Log.LogInfo("[Visit] Day advance suppressed - the host's world owns the calendar.");
             return false;
         }
+
+        /// <summary>Stop the guest at the coffin lid: without this they get the whole sleep
+        /// cutscene and only the final day-advance is swallowed above — confusing. Blocking
+        /// the interaction itself replaces the cutscene with a clear notice.</summary>
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(PlayerCoffin), nameof(PlayerCoffin.ResolveInteraction))]
+        private static bool BlockCoffinWhileVisiting()
+        {
+            if (!VisitGuard.IsVisiting) return true;
+            SessionHud.ShowNotice("You're a guest here.\nOnly your host can end the day.");
+            return false;
+        }
     }
 }

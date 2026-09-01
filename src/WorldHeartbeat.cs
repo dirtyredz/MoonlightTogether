@@ -21,7 +21,7 @@ namespace MoonlightTogether
 
         private GhostSession subscribed;
         private float nextSend;
-        private float nextDayMismatchLog;
+        private int lastNotifiedHostDay = int.MinValue;
         private bool passOutGuardArmed;
         private bool passOutPreviousValue;
 
@@ -78,11 +78,12 @@ namespace MoonlightTogether
                 time.DayProgression = dayProgression;
             }
 
-            if (totalDay != time.TotalDay && Time.time >= nextDayMismatchLog)
+            if (totalDay != time.TotalDay && totalDay != lastNotifiedHostDay)
             {
-                nextDayMismatchLog = Time.time + 30f;
+                lastNotifiedHostDay = totalDay;
                 MoonlightTogetherPlugin.Log.LogInfo(
                     $"[Heartbeat] Host is on day {totalDay}, this copy is on day {time.TotalDay} (they slept). World resync lands in a later build.");
+                SessionHud.ShowNotice("Your host has started a new day.\nTheir world has moved on - things here may look a day behind until you visit again.");
             }
 
             if (!weatherGuid.IsEmpty && MonoBehaviourSingleton<WeatherController>.Exists)
