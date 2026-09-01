@@ -250,6 +250,13 @@ namespace MoonlightTogether
                 MoonlightTogetherPlugin.Log.LogInfo("[Visit] Peer requested our world mid-cutscene - serving once it finishes (they retry).");
                 return;
             }
+            // Same rule for room transitions: a snapshot taken mid-room-switch captures the
+            // player half-teleported (observed: guest loaded it invisible with dead input).
+            if (AppGameStateMachine.Instance != null && AppGameStateMachine.Instance.CurrentState is GameSwitchRoomState)
+            {
+                MoonlightTogetherPlugin.Log.LogInfo("[Visit] Peer requested our world mid-room-switch - serving once it settles (they retry).");
+                return;
+            }
             MoonlightTogetherPlugin.Log.LogInfo("[Visit] Peer requested our world - serializing...");
             byte[] blob = SerializationUtility.SerializeData(GamePersistence.Instance);
             GhostSession.Active?.SendWorldBlob(blob);
