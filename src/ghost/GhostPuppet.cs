@@ -124,6 +124,12 @@ namespace MoonlightTogether
             if (trigger != null) ghostAnim.SetTrigger(trigger);
         }
 
+        /// <summary>Fire an arbitrary animator trigger on the ghost (tree-shake grab, etc).</summary>
+        internal void FireTrigger(AnimatorParameterAsset trigger)
+        {
+            if (Ready && ghostAnim != null && trigger != null) ghostAnim.SetTrigger(trigger);
+        }
+
         internal void Despawn(bool keepSnapshots = false)
         {
             ClearHeldItem();

@@ -58,7 +58,15 @@ namespace MoonlightTogether
                 // the persistence still intact.
                 observers.Listen(EventBus.OnGridObjectDestroying, HandleLocalDestroying);
                 observers.Listen(EventBus.OnTreeShook, HandleLocalTreeShake);
+                observers.Listen(EventBus.OnGridObjectAddedToGrid, HandleLocalPlaced);
                 MoonlightTogetherPlugin.Log.LogInfo("[ActionSync] Capture signals hooked (post-StaticReload).");
+            }
+
+            // Room builds fire AddedToGrid for EVERY object — hold placement capture through
+            // the switch state plus a settle grace, so loads never spray Place messages.
+            if (AppGameStateMachine.Instance != null && AppGameStateMachine.Instance.CurrentState is GameSwitchRoomState)
+            {
+                placeCaptureBlockedUntil = Time.time + 2f;
             }
             session.Update();
         }
@@ -109,9 +117,28 @@ namespace MoonlightTogether
 
         private void HandleLocalDestroying(IGridObjectView view) => HandleLocalDestroy(view?.GridObjectPersistence);
 
+        private float placeCaptureBlockedUntil;
+
         private void HandleLocalTreeShake(TreeShakeInteractable shake)
             => SendVisual(Protocol.WorldVerb.TreeShake,
-                shake != null ? shake.GetComponentInParent<GrowableView>()?.GridObjectPersistence : null, 0);
+                shake != null ? shake.GetComponentInParent<GrowableView>()?.GridObjectPersistence : null, 1);
+
+        private void HandleLocalPlaced(IGridObjectView view)
+        {
+            GridObjectPersistence obj = view?.GridObjectPersistence;
+            if (Applying || obj == null || obj.ItemAsset == null) return;
+            if (Time.time < placeCaptureBlockedUntil) return; // room build, not a player action
+            if (WorldVisit.Instance != null && WorldVisit.Instance.Busy) return;
+            if (!MirroringActive(out GhostSession peer)) return;
+            MarkSent(obj.Guid);
+            RoomAsset room = GamePersistence.CurrentRoomAsset;
+            peer.SendWorldAction(Protocol.WorldVerb.Place,
+                room != null ? room.SerializedGuid : default,
+                GamePersistence.Instance.CurrentRoomInstanceGuid,
+                obj.Guid, obj.ItemAsset.SerializedGuid,
+                obj.Position.x, (obj.Position.y << 4) | (obj.Rotation & 0xF));
+            MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Sent placement of {obj.ItemAsset.name} at {obj.Position}.");
+        }
 
         /// <summary>Visual/hit mirroring: peers should SEE work happening (tree wobble, bush
         /// damage stages, cut poofs), not just objects blinking out of existence.</summary>
@@ -150,7 +177,7 @@ namespace MoonlightTogether
         // ---- apply (peer did something; replay it here) ----
 
         private void Apply(Protocol.WorldVerb verb, SerializedGuid room, SerializedGuid roomInstance,
-                           SerializedGuid obj, SerializedGuid extra, int amount)
+                           SerializedGuid obj, SerializedGuid extra, int amount, int aux)
         {
             if (!MirroringActive(out _)) return;
 
@@ -166,8 +193,10 @@ namespace MoonlightTogether
                     case Protocol.WorldVerb.Harvest: ApplyHarvest(obj, sameRoom); break;
                     case Protocol.WorldVerb.Water: ApplyWater(obj, extra, sameRoom, room, roomInstance); break;
                     case Protocol.WorldVerb.Destroy: ApplyDestroy(obj, sameRoom); break;
-                    case Protocol.WorldVerb.TreeShake: ApplyTreeShake(obj, sameRoom); break;
+                    case Protocol.WorldVerb.TreeShake: ApplyTreeShake(obj, sameRoom, amount); break;
                     case Protocol.WorldVerb.ScytheHit: ApplyScytheHit(obj, sameRoom, amount); break;
+                    case Protocol.WorldVerb.Place: ApplyPlace(obj, extra, sameRoom, amount, aux); break;
+                    case Protocol.WorldVerb.ChestState: ApplyChestState(obj, sameRoom, amount); break;
                 }
             }
             catch (System.Exception e)
@@ -227,7 +256,7 @@ namespace MoonlightTogether
             }
         }
 
-        private static void ApplyTreeShake(SerializedGuid obj, bool sameRoom)
+        private static void ApplyTreeShake(SerializedGuid obj, bool sameRoom, int amount)
         {
             // Pure presentation (wobble + leaf particles + winter snow) — no loot, no state.
             if (!sameRoom) return;
@@ -235,6 +264,47 @@ namespace MoonlightTogether
                 && view.TryGetGridComponent(out ITreeGridComponent tree) && tree != null)
             {
                 tree.Shake();
+                // amount 1 = a real shake: the ghost also plays the grab-and-shake animation
+                // (per-tree ShakeAsset trigger). Chop feedback (0) keeps the tool swing only.
+                if (amount == 1 && view is GridObjectView mono)
+                {
+                    var trigger = mono.GetComponentInChildren<TreeShakeInteractable>()?.ShakeAsset?.ShakeAnimationTrigger;
+                    if (trigger != null) GhostSession.Active?.FireGhostTrigger(trigger);
+                }
+            }
+        }
+
+        private static void ApplyPlace(SerializedGuid obj, SerializedGuid itemGuid, bool sameRoom, int amount, int aux)
+        {
+            if (!sameRoom)
+            {
+                MoonlightTogetherPlugin.Log.LogWarning($"[ActionSync] Peer placed {obj} in a room we don't have loaded - not applied (v1).");
+                return;
+            }
+            if (ViewsCollection.GridObjectViews.TryGet(obj, out IGridObjectView existing) && existing != null)
+            {
+                return; // already here (duplicate delivery)
+            }
+            ItemAsset item = Asset.Load<ItemAsset>(itemGuid);
+            if (item == null)
+            {
+                MoonlightTogetherPlugin.Log.LogWarning($"[ActionSync] Placement of unknown item {itemGuid} - skipped.");
+                return;
+            }
+            var position = new Vector2Int(amount, aux >> 4);
+            IGridObjectView.InstantiateNew(obj, new ItemEntry(item), position, aux & 0xF);
+            MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Applied peer placement of {item.name} at {position}.");
+        }
+
+        private static void ApplyChestState(SerializedGuid obj, bool sameRoom, int amount)
+        {
+            // Lid visual + sound only — the peer's inventory screen stays their own business.
+            if (!sameRoom) return;
+            if (ViewsCollection.GridObjectViews.TryGet(obj, out IGridObjectView view) && view != null
+                && view.TryGetGridComponent(out Chest chest) && chest != null)
+            {
+                if (amount == 1) chest.Open();
+                else chest.Close();
             }
         }
 
@@ -423,12 +493,46 @@ namespace MoonlightTogether
             WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.ScytheHit, __instance.GridObjectPersistence, damage);
         }
 
+        // All three tree-component variants chop (the first round only covered one — "chopping
+        // did not sync"). amount 0 = chop feedback: tree wobble only, no ghost grab animation.
         [HarmonyPostfix]
         [HarmonyPatch(typeof(ChopTreeGridComponent), nameof(ChopTreeGridComponent.Chop))]
         private static void ChopHit(ChopTreeGridComponent __instance)
         {
             if (WorldActionSync.Applying) return;
             WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.TreeShake, __instance.GridObjectPersistence, 0);
+        }
+
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(ChopStumpGridComponent), nameof(ChopStumpGridComponent.Chop))]
+        private static void StumpChopHit(ChopStumpGridComponent __instance)
+        {
+            if (WorldActionSync.Applying) return;
+            WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.TreeShake, __instance.GridObjectPersistence, 0);
+        }
+
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(DestructableTreeGridComponent), nameof(DestructableTreeGridComponent.Chop))]
+        private static void DestructableChopHit(DestructableTreeGridComponent __instance)
+        {
+            if (WorldActionSync.Applying) return;
+            WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.TreeShake, __instance.GridObjectPersistence, 0);
+        }
+
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(Chest), nameof(Chest.Open))]
+        private static void ChestOpened(Chest __instance)
+        {
+            if (WorldActionSync.Applying) return;
+            WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.ChestState, __instance.GridObjectPersistence, 1);
+        }
+
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(Chest), nameof(Chest.Close))]
+        private static void ChestClosed(Chest __instance)
+        {
+            if (WorldActionSync.Applying) return;
+            WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.ChestState, __instance.GridObjectPersistence, 0);
         }
     }
 }

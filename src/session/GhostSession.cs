@@ -95,12 +95,15 @@ namespace MoonlightTogether
         public void SendHeartbeat(float dayProgression, int totalDay, SerializedGuid weather)
             => transport.Send(Protocol.EncodeHeartbeat(dayProgression, totalDay, weather), reliable: false);
 
-        /// <summary>The peer performed a world-changing action (verb, room, roomInstance, object, extra, amount).</summary>
-        public event Action<Protocol.WorldVerb, SerializedGuid, SerializedGuid, SerializedGuid, SerializedGuid, int> OnWorldAction;
+        /// <summary>The peer performed a world-changing action (verb, room, roomInstance, object, extra, amount, aux).</summary>
+        public event Action<Protocol.WorldVerb, SerializedGuid, SerializedGuid, SerializedGuid, SerializedGuid, int, int> OnWorldAction;
 
         public void SendWorldAction(Protocol.WorldVerb verb, SerializedGuid room, SerializedGuid roomInstance,
-                                    SerializedGuid obj, SerializedGuid extra, int amount = 0)
-            => transport.Send(Protocol.EncodeWorldAction(verb, room, roomInstance, obj, extra, amount), reliable: true);
+                                    SerializedGuid obj, SerializedGuid extra, int amount = 0, int aux = 0)
+            => transport.Send(Protocol.EncodeWorldAction(verb, room, roomInstance, obj, extra, amount, aux), reliable: true);
+
+        /// <summary>Fire an animator trigger on the peer's ghost (e.g. the tree-shake grab).</summary>
+        public void FireGhostTrigger(AnimatorParameterAsset trigger) => puppet.FireTrigger(trigger);
 
         /// <summary>True once we've streamed our world to the peer — i.e. they are (or are
         /// becoming) a guest in OUR world, so world-action mirroring applies.</summary>
@@ -288,9 +291,10 @@ namespace MoonlightTogether
                 if (helloOk) OnHeartbeat?.Invoke(prog, day, weather);
             }
             else if (Protocol.TryDecodeWorldAction(data, out Protocol.WorldVerb verb, out SerializedGuid room,
-                         out SerializedGuid roomInstance, out SerializedGuid obj, out SerializedGuid extra, out int amount))
+                         out SerializedGuid roomInstance, out SerializedGuid obj, out SerializedGuid extra,
+                         out int amount, out int aux))
             {
-                if (helloOk) OnWorldAction?.Invoke(verb, room, roomInstance, obj, extra, amount);
+                if (helloOk) OnWorldAction?.Invoke(verb, room, roomInstance, obj, extra, amount, aux);
             }
             else if (Protocol.Classify(data) == Protocol.MsgType.HostSleep)
             {
