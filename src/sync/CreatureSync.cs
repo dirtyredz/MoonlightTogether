@@ -17,14 +17,17 @@ namespace MoonlightTogether
     internal sealed class CreatureSync : MonoBehaviour
     {
         private const float SendInterval = 0.25f;
-        private const float TeleportDistance = 3f;
-        private const float SettleDistance = 0.35f;
+        private const float TeleportDistance = 8f;   // genuine correction only — small gaps are WALKED
+        private const float SettleDistance = 0.15f;
+        private const float SteerGain = 4f;          // per-second pull toward the target
+        private const float MaxSpeed = 3.5f;
         private const int MaxPerPacket = 24;
 
         private SessionSubscription session;
         private float nextSend;
         private readonly List<Protocol.CreatureSnap> sendBuffer = new List<Protocol.CreatureSnap>(MaxPerPacket);
         private readonly HashSet<SerializedGuid> rvoBlocked = new HashSet<SerializedGuid>();
+        private readonly Dictionary<SerializedGuid, Vector3> targets = new Dictionary<SerializedGuid, Vector3>();
 
         private void Awake()
         {
@@ -35,6 +38,32 @@ namespace MoonlightTogether
         {
             session.Update();
             SendIfDue();
+            SteerPuppets();
+        }
+
+        /// <summary>Per-frame steering toward the latest reported positions (the ghost-puppet
+        /// recipe: Mover.Move every frame walks the creature smoothly and drives its own
+        /// animation — 4Hz pathfinding requests produced no movement at all, leaving the
+        /// teleport correction as the only mover, i.e. "jumping across the screen").</summary>
+        private void SteerPuppets()
+        {
+            if (targets.Count == 0) return;
+            if (!VisitGuard.IsVisiting) { targets.Clear(); rvoBlocked.Clear(); return; }
+
+            foreach (EntityCharacter character in EntityCharacter.Instances)
+            {
+                if (character == null || !(character.CharacterView is CreatureView creature)) continue;
+                if (!targets.TryGetValue(creature.Guid, out Vector3 target)) continue;
+                if (creature.Mover == null) continue;
+
+                Park(creature);
+                Vector3 toTarget = target - character.transform.position;
+                toTarget.y = 0f;
+                float distance = toTarget.magnitude;
+                if (distance <= SettleDistance) continue;
+                Vector3 velocity = Vector3.ClampMagnitude(toTarget * SteerGain, MaxSpeed);
+                creature.Mover.Move(velocity);
+            }
         }
 
         private void SendIfDue()
@@ -77,14 +106,11 @@ namespace MoonlightTogether
                 Park(view);
                 if (rvoBlocked.Add(snap.Guid)) view.Mover.AddRvoUsageBlocker("MoonlightTogether");
 
+                targets[snap.Guid] = snap.Pos; // SteerPuppets walks them there each frame
                 float distance = Vector3.Distance(view.Character.transform.position, snap.Pos);
                 if (distance > TeleportDistance)
                 {
                     view.Mover.Teleport(snap.Pos, forceToWalkablePosition: true, roundPositionToNodeCenter: false);
-                }
-                else if (distance > SettleDistance)
-                {
-                    view.Mover.SetDestination(snap.Pos, null, supressInvalidPathError: true);
                 }
             }
         }
