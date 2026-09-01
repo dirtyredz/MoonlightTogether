@@ -38,6 +38,7 @@ namespace MoonlightTogether
             observers.Listen(EventBus.OnPlantHarvest, HandleLocalCropHarvest);
             observers.Listen(EventBus.OnGridObjectDestroyed, HandleLocalDestroy);
             session = new SessionSubscription(s => s.OnWorldAction += Apply, s => s.OnWorldAction -= Apply);
+            MoonlightTogetherPlugin.Log.LogInfo("[ActionSync] Capture hooks armed (crop signal + destroy signal + water/forage/shake patches).");
         }
 
         private void OnDestroy() => observers.UnobserveAndClear();
@@ -91,9 +92,12 @@ namespace MoonlightTogether
         private void HandleLocalDestroy(GridObjectPersistence obj)
         {
             if (Applying || obj == null) return;
+            bool mirroring = MirroringActive(out GhostSession peer);
+            // Diagnostic on purpose (like ReportHarvest): proves capture fires regardless of gates.
+            MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Local destroy of {obj.Guid} (mirroring {(mirroring ? "on" : "off")}).");
             if (WorldVisit.Instance != null && WorldVisit.Instance.Busy) return; // world transitions
             if (WasJustSent(obj.Guid)) return; // a harvest's own destroy — the peer's replay destroys theirs
-            if (!MirroringActive(out GhostSession peer)) return;
+            if (!mirroring) return;
             MarkSent(obj.Guid);
             RoomAsset room = GamePersistence.CurrentRoomAsset;
             peer.SendWorldAction(Protocol.WorldVerb.Destroy,
@@ -243,6 +247,7 @@ namespace MoonlightTogether
             float threshold = (float)ThresholdField.GetValue(__instance);
             if (__state < threshold && __instance.WaterablePersistence.WateredAmount >= threshold)
             {
+                MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Local watering crossed the threshold on {__instance.GridObjectPersistence?.Guid}.");
                 WorldActionSync.ReportWatered(__instance, waterTypeAsset);
             }
         }
