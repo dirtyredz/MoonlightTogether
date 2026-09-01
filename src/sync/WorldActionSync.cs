@@ -57,6 +57,7 @@ namespace MoonlightTogether
                 // vegetation) never dispatch Destroyed — Destroying fires on BOTH paths, with
                 // the persistence still intact.
                 observers.Listen(EventBus.OnGridObjectDestroying, HandleLocalDestroying);
+                observers.Listen(EventBus.OnTreeShook, HandleLocalTreeShake);
                 MoonlightTogetherPlugin.Log.LogInfo("[ActionSync] Capture signals hooked (post-StaticReload).");
             }
             session.Update();
@@ -108,6 +109,21 @@ namespace MoonlightTogether
 
         private void HandleLocalDestroying(IGridObjectView view) => HandleLocalDestroy(view?.GridObjectPersistence);
 
+        private void HandleLocalTreeShake(TreeShakeInteractable shake)
+            => SendVisual(Protocol.WorldVerb.TreeShake,
+                shake != null ? shake.GetComponentInParent<GrowableView>()?.GridObjectPersistence : null, 0);
+
+        /// <summary>Visual/hit mirroring: peers should SEE work happening (tree wobble, bush
+        /// damage stages, cut poofs), not just objects blinking out of existence.</summary>
+        internal void SendVisual(Protocol.WorldVerb verb, GridObjectPersistence obj, int amount)
+        {
+            if (Applying || obj == null) return;
+            if (!MirroringActive(out GhostSession peer)) return;
+            RoomAsset room = GamePersistence.CurrentRoomAsset;
+            peer.SendWorldAction(verb, room != null ? room.SerializedGuid : default,
+                GamePersistence.Instance.CurrentRoomInstanceGuid, obj.Guid, default, amount);
+        }
+
         private void HandleLocalDestroy(GridObjectPersistence obj)
         {
             if (Applying || obj == null) return;
@@ -134,7 +150,7 @@ namespace MoonlightTogether
         // ---- apply (peer did something; replay it here) ----
 
         private void Apply(Protocol.WorldVerb verb, SerializedGuid room, SerializedGuid roomInstance,
-                           SerializedGuid obj, SerializedGuid extra)
+                           SerializedGuid obj, SerializedGuid extra, int amount)
         {
             if (!MirroringActive(out _)) return;
 
@@ -150,6 +166,8 @@ namespace MoonlightTogether
                     case Protocol.WorldVerb.Harvest: ApplyHarvest(obj, sameRoom); break;
                     case Protocol.WorldVerb.Water: ApplyWater(obj, extra, sameRoom, room, roomInstance); break;
                     case Protocol.WorldVerb.Destroy: ApplyDestroy(obj, sameRoom); break;
+                    case Protocol.WorldVerb.TreeShake: ApplyTreeShake(obj, sameRoom); break;
+                    case Protocol.WorldVerb.ScytheHit: ApplyScytheHit(obj, sameRoom, amount); break;
                 }
             }
             catch (System.Exception e)
@@ -206,6 +224,30 @@ namespace MoonlightTogether
             else
             {
                 MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Destroy of {obj}: already gone here - nothing to do.");
+            }
+        }
+
+        private static void ApplyTreeShake(SerializedGuid obj, bool sameRoom)
+        {
+            // Pure presentation (wobble + leaf particles + winter snow) — no loot, no state.
+            if (!sameRoom) return;
+            if (ViewsCollection.GridObjectViews.TryGet(obj, out IGridObjectView view) && view != null
+                && view.TryGetGridComponent(out ITreeGridComponent tree) && tree != null)
+            {
+                tree.Shake();
+            }
+        }
+
+        private static void ApplyScytheHit(SerializedGuid obj, bool sameRoom, int damage)
+        {
+            // Replay the HIT itself — damage stages, cut VFX, and (on the killing hit) the
+            // death poof all run this side's own code. Senders only emit this for
+            // vegetation/grass, never for harvestable plants (those mirror as Harvest).
+            if (!sameRoom || damage <= 0) return;
+            if (ViewsCollection.GridObjectViews.TryGet(obj, out IGridObjectView view) && view != null
+                && view.TryGetGridComponent(out IScytheInteractable scythe) && scythe != null)
+            {
+                scythe.HandleScytheHit(null, damage);
             }
         }
 
@@ -354,5 +396,39 @@ namespace MoonlightTogether
         [HarmonyPrefix]
         [HarmonyPatch(typeof(PickupView), nameof(PickupView.InstantiateMultipleTowardsPlayer))]
         private static bool SkipWhileApplying() => !WorldActionSync.Applying;
+    }
+
+    /// <summary>
+    /// Hit/feedback mirroring: scythe hits on vegetation and grass (damage stages + VFX,
+    /// mirrored as ScytheHit so the peer replays the hit), and chop hits (mirrored as the
+    /// visual TreeShake so the peer sees the tree take the axe). Harvestable plants are
+    /// excluded — they mirror as Harvest.
+    /// </summary>
+    [HarmonyPatch]
+    internal static class HitCapturePatch
+    {
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(VegetationGridObjectView), nameof(VegetationGridObjectView.HandleScytheHit))]
+        private static void VegetationHit(VegetationGridObjectView __instance, int damage)
+        {
+            if (WorldActionSync.Applying) return;
+            WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.ScytheHit, __instance.GridObjectPersistence, damage);
+        }
+
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(GrassView), nameof(GrassView.HandleScytheHit))]
+        private static void GrassHit(GrassView __instance, int damage)
+        {
+            if (WorldActionSync.Applying) return;
+            WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.ScytheHit, __instance.GridObjectPersistence, damage);
+        }
+
+        [HarmonyPostfix]
+        [HarmonyPatch(typeof(ChopTreeGridComponent), nameof(ChopTreeGridComponent.Chop))]
+        private static void ChopHit(ChopTreeGridComponent __instance)
+        {
+            if (WorldActionSync.Applying) return;
+            WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.TreeShake, __instance.GridObjectPersistence, 0);
+        }
     }
 }

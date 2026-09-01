@@ -33,9 +33,11 @@ namespace MoonlightTogether
         /// <summary>World-changing verbs mirrored between host and visiting guest.</summary>
         public enum WorldVerb : byte
         {
-            Harvest = 1, // a harvest completed (crop, forage, tree shake — guid = the grid object)
-            Water = 2,   // plant crossed "watered today" (extra = water type asset guid)
-            Destroy = 3, // grid object destroyed (chop, shovel, scythe-clear — guid = the object)
+            Harvest = 1,   // a harvest completed (crop, forage, tree shake — guid = the grid object)
+            Water = 2,     // plant crossed "watered today" (extra = water type asset guid)
+            Destroy = 3,   // grid object destroyed (chop, shovel, scythe-clear — guid = the object)
+            TreeShake = 4, // visual: the tree wobble + leaf particles (shakes AND chop hits)
+            ScytheHit = 5, // one scythe hit on vegetation/grass (amount = damage) — stages + VFX replay
         }
 
         [Flags]
@@ -246,9 +248,9 @@ namespace MoonlightTogether
         }
 
         public static byte[] EncodeWorldAction(WorldVerb verb, SerializedGuid roomGuid, SerializedGuid roomInstanceGuid,
-                                               SerializedGuid objectGuid, SerializedGuid extraGuid)
+                                               SerializedGuid objectGuid, SerializedGuid extraGuid, int amount = 0)
         {
-            using var ms = new MemoryStream(72);
+            using var ms = new MemoryStream(76);
             using var w = new BinaryWriter(ms);
             WriteHeader(w, MsgType.WorldAction);
             w.Write((byte)verb);
@@ -256,20 +258,23 @@ namespace MoonlightTogether
             WriteGuid(w, roomInstanceGuid);
             WriteGuid(w, objectGuid);
             WriteGuid(w, extraGuid);
+            w.Write(amount);
             return ms.ToArray();
         }
 
         public static bool TryDecodeWorldAction(byte[] data, out WorldVerb verb, out SerializedGuid roomGuid,
-                                                out SerializedGuid roomInstanceGuid, out SerializedGuid objectGuid, out SerializedGuid extraGuid)
+                                                out SerializedGuid roomInstanceGuid, out SerializedGuid objectGuid,
+                                                out SerializedGuid extraGuid, out int amount)
         {
-            verb = default; roomGuid = default; roomInstanceGuid = default; objectGuid = default; extraGuid = default;
-            if (Classify(data) != MsgType.WorldAction || data.Length < 4 + 1 + 64) return false;
+            verb = default; roomGuid = default; roomInstanceGuid = default; objectGuid = default; extraGuid = default; amount = 0;
+            if (Classify(data) != MsgType.WorldAction || data.Length < 4 + 1 + 64 + 4) return false;
             using var r = new BinaryReader(new MemoryStream(data, 4, data.Length - 4));
             verb = (WorldVerb)r.ReadByte();
             roomGuid = ReadGuid(r);
             roomInstanceGuid = ReadGuid(r);
             objectGuid = ReadGuid(r);
             extraGuid = ReadGuid(r);
+            amount = r.ReadInt32();
             return true;
         }
 

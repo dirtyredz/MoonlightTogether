@@ -118,6 +118,7 @@ namespace MoonlightTogether
             harmony.PatchAll(typeof(HarvestCapturePatch));
             harmony.PatchAll(typeof(PickupSuppressorPatch));
             harmony.PatchAll(typeof(CaptureHuntDiagnostics));
+            harmony.PatchAll(typeof(HitCapturePatch));
             harmony.PatchAll(typeof(VisitDiagnostics));
             harmony.PatchAll(typeof(PauseMenuButton));
 
