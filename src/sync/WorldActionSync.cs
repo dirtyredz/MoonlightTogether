@@ -201,6 +201,7 @@ namespace MoonlightTogether
                     case Protocol.WorldVerb.ScytheHit: ApplyScytheHit(obj, sameRoom, amount); break;
                     case Protocol.WorldVerb.Place: ApplyPlace(obj, extra, sameRoom, amount, aux); break;
                     case Protocol.WorldVerb.ChestState: ApplyChestState(obj, sameRoom, amount); break;
+                    case Protocol.WorldVerb.ChopDamage: ApplyChopDamage(obj, sameRoom, amount); break;
                 }
             }
             catch (System.Exception e)
@@ -306,6 +307,49 @@ namespace MoonlightTogether
             var position = new Vector2Int(amount, aux >> 4);
             IGridObjectView.InstantiateNew(obj, new ItemEntry(item), position, aux & 0xF);
             MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Applied peer placement of {item.name} at {position}.");
+        }
+
+        /// <summary>
+        /// Mirror axe damage exactly, and let the peer's tree kill ITSELF: partial damage is
+        /// written directly (plus a wobble); on the killing hit we rewind to one-hit-from-death
+        /// and call the component's own Chop(), so the full authored death path — fall
+        /// animation, stump growstage transition, young-tree poof — runs locally. Loot and
+        /// produce are suppressed while applying (the actor already got theirs). The standing
+        /// tree uses a strict &gt; death check while stump/fallen use &gt;=, hence the
+        /// type-aware thresholds.
+        /// </summary>
+        private static void ApplyChopDamage(SerializedGuid obj, bool sameRoom, int delta)
+        {
+            if (!sameRoom || delta <= 0) return;
+            if (!ViewsCollection.GridObjectViews.TryGet(obj, out IGridObjectView view) || view == null) return;
+            if (!view.TryGetGridComponent(out ITreeGridComponent tree) || tree == null) return;
+
+            var traverse = Traverse.Create(tree);
+            DamagePersistence dp = traverse.Property("DamagePersistence").GetValue<DamagePersistence>();
+            if (dp == null) return;
+
+            bool strictDeath = tree is ChopTreeGridComponent; // standing tree: Damage > health
+            string healthField = tree is ChopStumpGridComponent ? "healthStump" : "healthTree";
+            var healthRef = traverse.Field(healthField).GetValue<ItemParameterRef<int>>();
+            if (healthRef == null) return;
+            int health = healthRef.GetValue(tree as UnityEngine.Object, throwError: false);
+
+            bool alreadyDead = strictDeath ? dp.Damage > health : dp.IsDead(health);
+            if (alreadyDead) return;
+
+            int target = dp.Damage + delta;
+            bool kills = strictDeath ? target > health : target >= health;
+            if (!kills)
+            {
+                dp.Damage = target;
+                tree.Shake(); // hit feedback
+                MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Applied chop damage {delta} to {obj} ({dp.Damage}/{health}).");
+                return;
+            }
+
+            dp.Damage = strictDeath ? health : health - 1;
+            tree.Chop(); // the killing blow, through the component's own death path
+            MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Applied fatal chop to {obj} - its own fell/destroy path ran.");
         }
 
         private static void ApplyChestState(SerializedGuid obj, bool sameRoom, int amount)
@@ -478,6 +522,18 @@ namespace MoonlightTogether
         [HarmonyPrefix]
         [HarmonyPatch(typeof(PickupView), nameof(PickupView.InstantiateMultipleTowardsPlayer))]
         private static bool SkipWhileApplying() => !WorldActionSync.Applying;
+
+        // Loot tables too (stump wood, felled-tree drops, vegetation loot) — without these a
+        // replayed death spawned duplicate items on the peer's side.
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(LootTableAsset), nameof(LootTableAsset.SpawnAll),
+            typeof(Vector3), typeof(Vector3?), typeof(float))]
+        private static bool SkipLootWhileApplying() => !WorldActionSync.Applying;
+
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(LootTableAsset), nameof(LootTableAsset.SpawnAll),
+            typeof(LootTableAsset.GetPositionsDelegate), typeof(float))]
+        private static bool SkipLootDelegateWhileApplying() => !WorldActionSync.Applying;
     }
 
     /// <summary>
@@ -505,30 +561,44 @@ namespace MoonlightTogether
             WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.ScytheHit, __instance.GridObjectPersistence, damage);
         }
 
-        // All three tree-component variants chop (the first round only covered one — "chopping
-        // did not sync"). amount 0 = chop feedback: tree wobble only, no ghost grab animation.
+        // All three tree-component variants chop. The prefix records damage-before; the
+        // postfix sends the DELTA as ChopDamage — the peer mirrors the state and runs its own
+        // fell on the killing hit (fall animation / stump transition / young-tree poof).
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(ChopTreeGridComponent), nameof(ChopTreeGridComponent.Chop))]
+        private static void ChopBefore(ChopTreeGridComponent __instance, out int __state)
+            => __state = __instance.DamagePersistence?.Damage ?? -1;
+
         [HarmonyPostfix]
         [HarmonyPatch(typeof(ChopTreeGridComponent), nameof(ChopTreeGridComponent.Chop))]
-        private static void ChopHit(ChopTreeGridComponent __instance)
-        {
-            if (WorldActionSync.Applying) return;
-            WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.TreeShake, __instance.GridObjectPersistence, 0);
-        }
+        private static void ChopHit(ChopTreeGridComponent __instance, int __state)
+            => ReportChop(__instance.GridObjectPersistence, __instance.DamagePersistence, __state);
+
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(ChopStumpGridComponent), nameof(ChopStumpGridComponent.Chop))]
+        private static void StumpChopBefore(ChopStumpGridComponent __instance, out int __state)
+            => __state = __instance.DamagePersistence?.Damage ?? -1;
 
         [HarmonyPostfix]
         [HarmonyPatch(typeof(ChopStumpGridComponent), nameof(ChopStumpGridComponent.Chop))]
-        private static void StumpChopHit(ChopStumpGridComponent __instance)
-        {
-            if (WorldActionSync.Applying) return;
-            WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.TreeShake, __instance.GridObjectPersistence, 0);
-        }
+        private static void StumpChopHit(ChopStumpGridComponent __instance, int __state)
+            => ReportChop(__instance.GridObjectPersistence, __instance.DamagePersistence, __state);
+
+        [HarmonyPrefix]
+        [HarmonyPatch(typeof(DestructableTreeGridComponent), nameof(DestructableTreeGridComponent.Chop))]
+        private static void DestructableChopBefore(DestructableTreeGridComponent __instance, out int __state)
+            => __state = __instance.DamagePersistence?.Damage ?? -1;
 
         [HarmonyPostfix]
         [HarmonyPatch(typeof(DestructableTreeGridComponent), nameof(DestructableTreeGridComponent.Chop))]
-        private static void DestructableChopHit(DestructableTreeGridComponent __instance)
+        private static void DestructableChopHit(DestructableTreeGridComponent __instance, int __state)
+            => ReportChop(__instance.GridObjectPersistence, __instance.DamagePersistence, __state);
+
+        private static void ReportChop(GridObjectPersistence obj, DamagePersistence dp, int before)
         {
-            if (WorldActionSync.Applying) return;
-            WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.TreeShake, __instance.GridObjectPersistence, 0);
+            if (WorldActionSync.Applying || before < 0 || dp == null) return;
+            int delta = dp.Damage - before;
+            if (delta > 0) WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.ChopDamage, obj, delta);
         }
 
         [HarmonyPostfix]

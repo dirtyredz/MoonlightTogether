@@ -40,6 +40,7 @@ namespace MoonlightTogether
             ScytheHit = 5, // one scythe hit on vegetation/grass (amount = damage) — stages + VFX replay
             Place = 6,     // grid object placed/created (extra = item asset, amount = x, aux = y<<4|rot)
             ChestState = 7,// chest lid visual (amount 1 = opened, 0 = closed)
+            ChopDamage = 8,// axe damage on a tree/stump (amount = delta) — peer runs its own fell on death
         }
 
         [Flags]
