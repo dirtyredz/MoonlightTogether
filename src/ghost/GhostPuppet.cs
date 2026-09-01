@@ -107,27 +107,28 @@ namespace MoonlightTogether
             ApplyHeldItem(heldGuid);
         }
 
+        /// <summary>True while the puppet fires its own animator triggers — ToolSwingCapture
+        /// patches the SetTrigger extension globally and must never echo these back.</summary>
+        internal static bool FiringGhostTrigger;
+
         internal void FireHarvest()
-        {
-            if (Ready && ghostAnim != null)
-            {
-                ghostAnim.SetTrigger(AddressableLibrary<AnimatorParameterLibrary>.Instance.Harvest);
-            }
-        }
+            => FireTrigger(AddressableLibrary<AnimatorParameterLibrary>.Instance?.Harvest);
 
         /// <summary>The peer used their held tool: play that tool's own use-trigger (every
         /// tool asset ships one — the same trigger the game fires on the real player).</summary>
         internal void FireToolUse(SerializedGuid heldGuid)
         {
-            if (!Ready || ghostAnim == null || heldGuid.IsEmpty) return;
-            var trigger = Asset.Load<ItemAsset>(heldGuid)?.ToolAddon?.AnimatorTriggerUse;
-            if (trigger != null) ghostAnim.SetTrigger(trigger);
+            if (heldGuid.IsEmpty) return;
+            FireTrigger(Asset.Load<ItemAsset>(heldGuid)?.ToolAddon?.AnimatorTriggerUse);
         }
 
         /// <summary>Fire an arbitrary animator trigger on the ghost (tree-shake grab, etc).</summary>
         internal void FireTrigger(AnimatorParameterAsset trigger)
         {
-            if (Ready && ghostAnim != null && trigger != null) ghostAnim.SetTrigger(trigger);
+            if (!Ready || ghostAnim == null || trigger == null) return;
+            FiringGhostTrigger = true;
+            try { ghostAnim.SetTrigger(trigger); }
+            finally { FiringGhostTrigger = false; }
         }
 
         internal void Despawn(bool keepSnapshots = false)

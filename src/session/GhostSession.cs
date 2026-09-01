@@ -105,6 +105,9 @@ namespace MoonlightTogether
         /// <summary>Fire an animator trigger on the peer's ghost (e.g. the tree-shake grab).</summary>
         public void FireGhostTrigger(AnimatorParameterAsset trigger) => puppet.FireTrigger(trigger);
 
+        /// <summary>One real tool swing happened locally (per-swing, ToolSwingCapture).</summary>
+        public void SendToolUse() => transport.Send(Protocol.EncodeAction(Protocol.ActionId.ToolUse), reliable: true);
+
         /// <summary>True once we've streamed our world to the peer — i.e. they are (or are
         /// becoming) a guest in OUR world, so world-action mirroring applies.</summary>
         internal bool ServedWorld { get; private set; }
@@ -219,12 +222,6 @@ namespace MoonlightTogether
                 if (statePath.Contains("Harvest") && !lastSentState.Contains("Harvest"))
                 {
                     transport.Send(Protocol.EncodeAction(Protocol.ActionId.Harvest), reliable: true);
-                }
-                // Any tool-use state (swing, dig, scythe, watering can...) — the ghost plays
-                // the use-animation of whatever tool it's already shown holding.
-                if (statePath.Contains("ToolState") && !lastSentState.Contains("ToolState"))
-                {
-                    transport.Send(Protocol.EncodeAction(Protocol.ActionId.ToolUse), reliable: true);
                 }
                 lastSentState = statePath;
             }
