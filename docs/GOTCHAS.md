@@ -84,6 +84,12 @@ research pass; grows with the project.
 
 ## Found in Phase 4 (interaction sync, 2026-09-01)
 
+- **EventBus signal listeners registered in plugin Awake are WIPED.** Every `EventBus` signal
+  is `[StaticReload]`: the game's `StaticReloader` (chicken-utilities, runs at
+  `SubsystemRegistration` — AFTER BepInEx plugin Awake) calls `ClearListeners()` on all of
+  them at engine boot. A listener added in Awake dies moments later with no error — harvest
+  and destroy capture shipped dead TWICE this way while Harmony-based capture worked fine.
+  Subscribe to EventBus signals from the first `Update()`, never from Awake.
 - **Addressable libraries do NOT exist at plugin startup.** Registering a listener on
   `AddressableLibrary<EventLibrary>.Instance.OnDayEnd` in `Start()` silently hooked nothing
   (`Instance` still null) — the whole sleep-show shipped inert across three builds before this

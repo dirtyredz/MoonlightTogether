@@ -35,15 +35,29 @@ namespace MoonlightTogether
         private void Awake()
         {
             Instance = this;
-            observers.Listen(EventBus.OnPlantHarvest, HandleLocalCropHarvest);
-            observers.Listen(EventBus.OnGridObjectDestroyed, HandleLocalDestroy);
             session = new SessionSubscription(s => s.OnWorldAction += Apply, s => s.OnWorldAction -= Apply);
-            MoonlightTogetherPlugin.Log.LogInfo("[ActionSync] Capture hooks armed (crop signal + destroy signal + water/forage/shake patches).");
         }
 
         private void OnDestroy() => observers.UnobserveAndClear();
 
-        private void Update() => session.Update();
+        // EventBus signals are [StaticReload]: the game's StaticReloader WIPES their listener
+        // lists at engine boot (SubsystemRegistration) — which runs AFTER plugin Awake, so a
+        // listener registered there dies moments later (this is why harvest/destroy capture
+        // shipped dead twice while the Harmony-based water capture worked). Subscribe from
+        // the first Update instead — long after the wipe.
+        private bool signalsHooked;
+
+        private void Update()
+        {
+            if (!signalsHooked)
+            {
+                signalsHooked = true;
+                observers.Listen(EventBus.OnPlantHarvest, HandleLocalCropHarvest);
+                observers.Listen(EventBus.OnGridObjectDestroyed, HandleLocalDestroy);
+                MoonlightTogetherPlugin.Log.LogInfo("[ActionSync] Capture signals hooked (post-StaticReload).");
+            }
+            session.Update();
+        }
 
         /// <summary>Mirroring applies only while a visit ties the two worlds together.</summary>
         private static bool MirroringActive(out GhostSession active)
