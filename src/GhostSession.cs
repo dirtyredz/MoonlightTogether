@@ -106,6 +106,11 @@ namespace MoonlightTogether
         /// becoming) a guest in OUR world, so world-action mirroring applies.</summary>
         internal bool ServedWorld { get; private set; }
 
+        /// <summary>The host's end-of-day sequence just started (guest fades out with them).</summary>
+        public event Action OnHostSleep;
+
+        public void SendHostSleep() => transport.Send(Protocol.EncodeHostSleep(), reliable: true);
+
         /// <summary>Mod version for the handshake; the Debug cfg override lets one local
         /// instance fake a mismatch so the refusal path is testable solo.</summary>
         private static string MyModVersion
@@ -280,6 +285,10 @@ namespace MoonlightTogether
                          out SerializedGuid roomInstance, out SerializedGuid obj, out SerializedGuid extra))
             {
                 if (helloOk) OnWorldAction?.Invoke(verb, room, roomInstance, obj, extra);
+            }
+            else if (Protocol.Classify(data) == Protocol.MsgType.HostSleep)
+            {
+                if (helloOk) OnHostSleep?.Invoke();
             }
         }
 

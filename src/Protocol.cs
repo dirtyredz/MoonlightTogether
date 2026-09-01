@@ -27,6 +27,7 @@ namespace MoonlightTogether
             WorldChunk = 7,   // one 32KB slice of the serialized world snapshot
             Heartbeat = 8,    // clock/day/weather of the sender's OWN world — periodic (Phase 4)
             WorldAction = 9,  // "I did VERB to grid object X in room R" — mirrored on the peer (Phase 4)
+            HostSleep = 10,   // host's end-of-day sequence just started — guest fades out with them
         }
 
         /// <summary>World-changing verbs mirrored between host and visiting guest.</summary>
@@ -191,6 +192,9 @@ namespace MoonlightTogether
 
         public static byte[] EncodeWorldRequest()
             => new[] { Magic0, Magic1, Version, (byte)MsgType.WorldRequest };
+
+        public static byte[] EncodeHostSleep()
+            => new[] { Magic0, Magic1, Version, (byte)MsgType.HostSleep };
 
         public static byte[] EncodeWorldChunk(int totalBytes, ushort totalChunks, ushort index, byte[] blob, int offset, int length)
         {

@@ -1,3 +1,4 @@
+using Chicken.UI;
 using Chicken.Utilities;
 using UnityEngine;
 
@@ -32,11 +33,18 @@ namespace MoonlightTogether
         private bool passOutGuardArmed;
         private bool passOutPreviousValue;
 
+        // Sleep cover: the guest's screen goes black WITH the host's sleep fade and stays
+        // black through the resync + menu hop, so the swap looks like sleeping, not loading.
+        private bool covering;
+        private float coverAssertAt;
+        private float coverTimeoutAt;
+
         private void Update()
         {
             ResubscribeIfSessionChanged();
             SendIfDue();
             DrivePassOutGuard();
+            DriveSleepCover();
 
             if (resyncDueAt > 0f && Time.time >= resyncDueAt)
             {
@@ -48,9 +56,83 @@ namespace MoonlightTogether
         private void ResubscribeIfSessionChanged()
         {
             if (GhostSession.Active == subscribed) return;
-            if (subscribed != null) subscribed.OnHeartbeat -= Apply;
+            if (subscribed != null)
+            {
+                subscribed.OnHeartbeat -= Apply;
+                subscribed.OnHostSleep -= HandleHostSleep;
+            }
             subscribed = GhostSession.Active;
-            if (subscribed != null) subscribed.OnHeartbeat += Apply;
+            if (subscribed != null)
+            {
+                subscribed.OnHeartbeat += Apply;
+                subscribed.OnHostSleep += HandleHostSleep;
+            }
+        }
+
+        /// <summary>Host: announce the end-of-day sequence the moment it starts, so a visiting
+        /// guest fades out in step with our own sleep fade.</summary>
+        private void Start()
+        {
+            var dayEnd = AddressableLibrary<EventLibrary>.Instance?.OnDayEnd;
+            if (dayEnd != null)
+            {
+                dayEnd.AddListener(HandleLocalDayEnd);
+            }
+        }
+
+        private void OnDestroy()
+            => AddressableLibrary<EventLibrary>.Instance?.OnDayEnd?.RemoveListener(HandleLocalDayEnd);
+
+        private void HandleLocalDayEnd()
+        {
+            GhostSession session = GhostSession.Active;
+            if (session != null && session.HandshakeOk && session.ServedWorld && !VisitGuard.IsVisiting)
+            {
+                session.SendHostSleep();
+            }
+        }
+
+        private void HandleHostSleep()
+        {
+            if (!VisitGuard.IsVisiting || covering) return;
+            var screen = UIScreen<TransitionScreen>.Instance;
+            if (screen == null) return;
+            MoonlightTogetherPlugin.Log.LogInfo("[Heartbeat] Host is going to sleep - fading out with them.");
+            covering = true;
+            coverAssertAt = Time.time + 1.6f; // let the initial fade play before hard-asserting
+            coverTimeoutAt = Time.time + 90f;
+            screen.FadeInOverlay(1.2f, null, null, showLoadingWidget: true);
+        }
+
+        /// <summary>Hold the screen black through exit → menu → load (re-asserting, since the
+        /// menu and load pipeline clear the overlay on their own schedule), then fade back in
+        /// once we're standing in the host's NEW day.</summary>
+        private void DriveSleepCover()
+        {
+            if (!covering) return;
+            var screen = UIScreen<TransitionScreen>.Instance;
+            if (screen == null) { covering = false; return; }
+
+            bool arrived = VisitGuard.IsVisiting
+                           && GamePersistence.Instance != null
+                           && ReferenceEquals(GamePersistence.Instance, BorrowedWorldLoader.Loaded)
+                           && WorldVisit.Instance != null && !WorldVisit.Instance.Busy
+                           && GamePersistence.Instance.Time.TotalDay >= resyncRequestedForDay
+                           && resyncRequestedForDay != int.MinValue;
+            bool visitDied = GamePersistence.Instance != null && !VisitGuard.IsVisiting; // kicked/left
+            if (arrived || visitDied || Time.time >= coverTimeoutAt)
+            {
+                covering = false;
+                MoonlightTogetherPlugin.Log.LogInfo("[Heartbeat] Waking up in the host's new day.");
+                screen.FadeOutOverlay(1.2f);
+                return;
+            }
+
+            if (Time.time >= coverAssertAt)
+            {
+                coverAssertAt = Time.time + 0.5f;
+                if (!screen.IsOverlayFadedIn) screen.SetOverlayActive(true, showLoadingWidget: true);
+            }
         }
 
         private void SendIfDue()

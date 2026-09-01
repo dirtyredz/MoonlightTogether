@@ -28,6 +28,9 @@ namespace MoonlightTogether
         private void Awake() => Instance = this;
 
         private Stage stage = Stage.Idle;
+
+        /// <summary>True while a visit transition (transfer, menu hop, load) is in flight.</summary>
+        internal bool Busy => stage != Stage.Idle;
         private static bool autoVisitQueued;
         private static bool seamlessQueued;
         private EntityCustomizationPersistence myDiskLook;

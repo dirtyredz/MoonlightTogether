@@ -72,6 +72,17 @@ never `LookAtDirection`; direct rotation writes; damped Speed; idle CrossFade re
 
 ## P2 / deferred
 
+- [ ] Ghost tool-use animations: mirror the watering-can pour (and later scythe/axe swings) on
+      the ghost — the world EFFECT syncs (0.1.22) but the peer's character doesn't play the
+      animation. Needs a Watering state flag + puppet animator state discovery (2026-09-01 test)
+- [ ] Full end-of-day cinematic on the guest: calendar animation + daily reward screens
+      mirrored during the sleep cover (0.1.23 ships fade-out/fade-in + loading widget only).
+      Requires driving the Director daily-update graph against a frozen-day copy — high risk
+- [ ] Animal/NPC position mirroring (chickens, pets): guid-keyed low-rate position sync like
+      ghosts; ambient critters (butterflies) stay local forever
+- [ ] Interaction sync, more verbs: forage/tree-shake harvest, chests, pickups, chop,
+      placement — the generic grid-object EventBus layer covers most (PHASE4 doc)
+- [ ] Unloaded-room harvest apply (needs destroy-vs-regrow from the item asset)
 - [ ] Seamless join: capture the guest's look from their save FILE at the menu (deserialize
       the newest GameData directly) so joining skips the brief own-world load + double loading
       screen entirely
