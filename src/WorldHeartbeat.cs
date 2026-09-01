@@ -107,60 +107,83 @@ namespace MoonlightTogether
         {
             if (!VisitGuard.IsVisiting || covering || sleepShow != SleepShow.None) return;
 
-            if (TryStartSleepCinematic())
+            if (TryStartDayChangeScreens())
             {
-                MoonlightTogetherPlugin.Log.LogInfo("[Heartbeat] Host is going to sleep - climbing into a coffin with them.");
+                MoonlightTogetherPlugin.Log.LogInfo("[Heartbeat] Host is going to sleep - showing the day-change screens.");
                 sleepShow = SleepShow.WaitingForCutscene;
-                sleepShowTimeoutAt = Time.time + 15f;
+                sleepShowTimeoutAt = Time.time + 10f;
                 return;
             }
-            StartCover(1.2f); // no coffin at hand (or mid-cutscene): plain fade cover
+            StartCover(1.2f); // mid-cutscene or entry failed: plain fade cover
             MoonlightTogetherPlugin.Log.LogInfo("[Heartbeat] Host is going to sleep - fading out with them.");
         }
 
-        /// <summary>Play the game's own coffin-sleep cutscene on the borrowed copy: grab a
-        /// coffin in the current room, mirror what its interaction does (last-slept guid +
-        /// cutscene event). The day-advance inside stays blocked by DayRolloverGuard —
-        /// verified safe by an actual guest sleep in testing.</summary>
-        private static bool TryStartSleepCinematic()
+        /// <summary>
+        /// Cut straight to the game's day-change screens (calendar / income / unlocks), no
+        /// coffin needed: build a real DailyUpdateNode, plant it in a DirectorNodeRef's node
+        /// cache (the resolver returns the cached instance as long as SOME graph asset is
+        /// referenced), and enter the game's own director state with that context. The engine
+        /// then runs its authentic path — director state activates fully (input works) and
+        /// tours the reward screens computed from this copy of the host's world. We never
+        /// need to exit cleanly: when the screens close, the world swap replaces everything.
+        /// </summary>
+        private static bool TryStartDayChangeScreens()
         {
-            if (EntityPlayerConfiner.IsPlayerConfined.Value) return false; // already in a cutscene/dialog
-            var coffin = FindObjectOfType<PlayerCoffin>();
-            if (coffin == null || coffin.GridObjectPersistence == null) return false;
-            var evt = AccessTools.Field(typeof(PlayerCoffin), "eventAsset")?.GetValue(coffin) as EventAsset;
-            if (evt == null) return false;
-            GamePersistence.Instance.Player.LastSleptCoffinGuid = coffin.GridObjectPersistence.Guid;
-            evt.Dispatch();
-            return true;
+            try
+            {
+                if (EntityPlayerConfiner.IsPlayerConfined.Value) return false; // already in a cutscene/dialog
+                if (AppGameStateMachine.Instance == null) return false;
+
+                Director.Core.DirectorAsset anyGraph = null;
+                foreach (var asset in Asset.GetAll<Director.Core.DirectorAsset>()) { anyGraph = asset; break; }
+                if (anyGraph == null) return false;
+
+                var nodeRef = new Director.Core.DirectorNodeRef();
+                nodeRef.DirectorAssetRef.Asset = anyGraph; // only role: pass the resolver's null-gate
+                object cache = AccessTools.Field(typeof(Director.Core.DirectorNodeRef), "node").GetValue(nodeRef);
+                AccessTools.Property(cache.GetType(), "Value").SetValue(cache, new Director.Nodes.DailyUpdateNode());
+
+                var context = new Director.Core.ExecutionContext();
+                AccessTools.Field(typeof(Director.Core.ExecutionContext), "nodeRef").SetValue(context, nodeRef);
+
+                AppGameStateMachine.Instance.GotoState<GameDirectorStateMachine>(new object[] { context });
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                MoonlightTogetherPlugin.Log.LogWarning($"[Heartbeat] Day-change screens entry failed ({e.Message}) - using the fade cover.");
+                return false;
+            }
         }
 
         private void DriveSleepCinematic()
         {
             if (sleepShow == SleepShow.None) return;
 
-            bool confined = EntityPlayerConfiner.IsPlayerConfined.Value;
+            var menu = UIScreen<DailyUpdateMenuScreen>.Instance;
+            bool showing = menu != null && menu.IsShowing;
             if (sleepShow == SleepShow.WaitingForCutscene)
             {
-                if (confined)
+                if (showing)
                 {
                     sleepShow = SleepShow.CutsceneRunning;
-                    sleepShowTimeoutAt = Time.time + 180f;
+                    sleepShowTimeoutAt = Time.time + 300f; // the guest tours at their own pace
                 }
                 else if (Time.time >= sleepShowTimeoutAt)
                 {
-                    MoonlightTogetherPlugin.Log.LogWarning("[Heartbeat] Sleep cutscene never started - falling back to the fade cover.");
+                    MoonlightTogetherPlugin.Log.LogWarning("[Heartbeat] Day-change screens never appeared - falling back to the fade cover.");
                     sleepShow = SleepShow.None;
                     StartCover(0.6f);
                 }
                 return;
             }
 
-            // CutsceneRunning: the wake-up (confinement released) is the cue — quick black
-            // dip, and the held resync fires underneath it.
-            if (!confined || Time.time >= sleepShowTimeoutAt)
+            // CutsceneRunning: the screens closing is the cue — quick black dip, and the held
+            // resync fires underneath it.
+            if (!showing || Time.time >= sleepShowTimeoutAt)
             {
                 sleepShow = SleepShow.None;
-                MoonlightTogetherPlugin.Log.LogInfo("[Heartbeat] Sleep cutscene finished - swapping in the host's new day.");
+                MoonlightTogetherPlugin.Log.LogInfo("[Heartbeat] Day-change screens done - swapping in the host's new day.");
                 StartCover(0.5f);
                 if (resyncDueAt > 0f) resyncDueAt = Time.time + 0.6f; // fire just after the dip starts
             }
