@@ -152,10 +152,7 @@ namespace MoonlightTogether
             var screen = UIScreen<TransitionScreen>.Instance;
             if (screen == null) { covering = false; return; }
 
-            bool arrived = VisitGuard.IsVisiting
-                           && GamePersistence.Instance != null
-                           && ReferenceEquals(GamePersistence.Instance, BorrowedWorldLoader.Loaded)
-                           && WorldVisit.Instance != null && !WorldVisit.Instance.Busy
+            bool arrived = WorldVisit.Instance != null && WorldVisit.Instance.SettledInBorrowedWorld
                            && expectedHostDay != int.MinValue
                            && GamePersistence.Instance.Time.TotalDay >= expectedHostDay;
             bool visitDied = GamePersistence.Instance != null && !VisitGuard.IsVisiting; // kicked/left

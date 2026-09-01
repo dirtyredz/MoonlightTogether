@@ -37,6 +37,13 @@ namespace MoonlightTogether
 
         /// <summary>True while a visit transition (transfer, menu hop, load) is in flight.</summary>
         internal bool Busy => stage != Stage.Idle;
+
+        /// <summary>True when we're standing IN the borrowed world with no transition in
+        /// flight — the semantic "visit has settled" query (SleepShow's wake-up cue), so
+        /// callers never inspect loader internals themselves.</summary>
+        internal bool SettledInBorrowedWorld =>
+            !Busy && VisitGuard.IsVisiting
+            && ReferenceEquals(GamePersistence.Instance, BorrowedWorldLoader.Loaded);
         private static bool autoVisitQueued;
         private static bool seamlessQueued;
         private EntityCustomizationPersistence myDiskLook;
