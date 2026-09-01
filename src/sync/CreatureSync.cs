@@ -52,18 +52,29 @@ namespace MoonlightTogether
 
             foreach (EntityCharacter character in EntityCharacter.Instances)
             {
-                if (character == null || !(character.CharacterView is CreatureView creature)) continue;
-                if (!targets.TryGetValue(creature.Guid, out Vector3 target)) continue;
-                if (creature.Mover == null) continue;
+                if (character == null) continue;
+                ICharacterView view = character.CharacterView;
+                SerializedGuid guid = IdentityOf(character);
+                if (guid.IsEmpty || view == null || view.Mover == null) continue;
+                if (!targets.TryGetValue(guid, out Vector3 target)) continue;
 
-                Park(creature);
+                Park(view);
                 Vector3 toTarget = target - character.transform.position;
                 toTarget.y = 0f;
                 float distance = toTarget.magnitude;
                 if (distance <= SettleDistance) continue;
                 Vector3 velocity = Vector3.ClampMagnitude(toTarget * SteerGain, MaxSpeed);
-                creature.Mover.Move(velocity);
+                view.Mover.Move(velocity);
             }
+        }
+
+        /// <summary>Stable cross-machine identity: creatures by persistence guid, NPCs by
+        /// their entity asset guid (asset guids are identical on every install).</summary>
+        private static SerializedGuid IdentityOf(EntityCharacter character)
+        {
+            if (character.CharacterView is CreatureView creature) return creature.Guid;
+            if (character.CharacterView is NpcView && character.Entity != null) return character.Entity.SerializedGuid;
+            return default;
         }
 
         private void SendIfDue()
@@ -78,9 +89,10 @@ namespace MoonlightTogether
             sendBuffer.Clear();
             foreach (EntityCharacter character in EntityCharacter.Instances)
             {
-                if (character == null || !(character.CharacterView is CreatureView creature)) continue;
-                if (creature.Guid.IsEmpty) continue;
-                sendBuffer.Add(new Protocol.CreatureSnap(creature.Guid,
+                if (character == null) continue;
+                SerializedGuid guid = IdentityOf(character); // creatures AND NPCs
+                if (guid.IsEmpty) continue;
+                sendBuffer.Add(new Protocol.CreatureSnap(guid,
                     character.transform.position, character.transform.eulerAngles.y));
                 if (sendBuffer.Count >= MaxPerPacket) break;
             }
@@ -100,7 +112,7 @@ namespace MoonlightTogether
 
             foreach (Protocol.CreatureSnap snap in snaps)
             {
-                CreatureView view = FindCreature(snap.Guid);
+                ICharacterView view = FindPuppet(snap.Guid);
                 if (view == null || view.Mover == null) continue; // not spawned on this copy (plot-time drift)
 
                 Park(view);
@@ -115,25 +127,30 @@ namespace MoonlightTogether
             }
         }
 
-        private static CreatureView FindCreature(SerializedGuid guid)
+        private static ICharacterView FindPuppet(SerializedGuid guid)
         {
             foreach (EntityCharacter character in EntityCharacter.Instances)
             {
-                if (character != null && character.CharacterView is CreatureView creature && creature.Guid == guid)
-                {
-                    return creature;
-                }
+                if (character != null && IdentityOf(character) == guid) return character.CharacterView;
             }
             return null;
         }
 
-        /// <summary>Hold the creature in the game's own director-control state (re-asserted:
-        /// the game can pull creatures out of it when its dialogue state toggles).</summary>
-        private static void Park(CreatureView view)
+        /// <summary>Take control: creatures go into the game's own director-control state
+        /// (re-asserted — dialogue toggles can pull them out); NPCs just get their
+        /// schedule-driven destination cleared so the walker never fights the steering.</summary>
+        private static void Park(ICharacterView view)
         {
-            var machine = view.CreatureBehaviour != null ? view.CreatureBehaviour.StateMachine : null;
-            if (machine == null || machine.CurrentState is CreatureDirectorState) return;
-            machine.GotoState<CreatureDirectorState>(new object[] { true }); // manuallyGoToNextState: never self-exits
+            if (view is CreatureView creature)
+            {
+                var machine = creature.CreatureBehaviour != null ? creature.CreatureBehaviour.StateMachine : null;
+                if (machine == null || machine.CurrentState is CreatureDirectorState) return;
+                machine.GotoState<CreatureDirectorState>(new object[] { true }); // manuallyGoToNextState: never self-exits
+            }
+            else if (view is NpcView npc && npc.Mover != null && npc.Mover.HasPath)
+            {
+                npc.Mover.ClearDestination();
+            }
         }
     }
 }
