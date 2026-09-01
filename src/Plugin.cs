@@ -99,6 +99,7 @@ namespace MoonlightTogether
             host.AddComponent<SessionHud>();
             host.AddComponent<WorldVisit>();
             host.AddComponent<WorldHeartbeat>();
+            host.AddComponent<WorldActionSync>();
             if (DevMode.Value)
             {
                 host.AddComponent<GhostSpike>();
@@ -112,6 +113,7 @@ namespace MoonlightTogether
             harmony.PatchAll(typeof(VisitGuard));
             harmony.PatchAll(typeof(BorrowedWorldLoader));
             harmony.PatchAll(typeof(DayRolloverGuard));
+            harmony.PatchAll(typeof(WaterCapturePatch));
             harmony.PatchAll(typeof(VisitDiagnostics));
             harmony.PatchAll(typeof(PauseMenuButton));
 

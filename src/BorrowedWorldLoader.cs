@@ -4,26 +4,42 @@ using HarmonyLib;
 namespace MoonlightTogether
 {
     /// <summary>
-    /// Serves the borrowed world from MEMORY: when the game's load pipeline asks the
-    /// persistence service for our sentinel guid, it gets the received graph instead of a disk
-    /// read. No file is ever written, so a visit can never appear in the save list, never
-    /// needs cleanup, and can never leak a slot — the whole staged-save mechanism this
-    /// replaces produced phantom save entries.
+    /// Serves borrowed worlds from MEMORY: when the game's load pipeline asks the persistence
+    /// service for our sentinel guid, it gets the received graph instead of a disk read. No
+    /// file is ever written, so a visit can never appear in the save list or leak a slot.
+    ///
+    /// Two references, so a mid-visit RESYNC (fresh copy of the host's world after their day
+    /// rolls) can stage the new graph while the old one is still loaded: Pending is what the
+    /// next load will serve; Loaded is what was actually served and is (or just was) the live
+    /// GamePersistence.Instance. VisitGuard derives from BOTH, so save-suppression never
+    /// lapses during the swap — a quit-save of the old copy mid-transition would otherwise
+    /// write a borrowed world to disk.
     /// </summary>
     [HarmonyPatch]
     internal static class BorrowedWorldLoader
     {
-        /// <summary>The received world, held in RAM while a visit is starting/active.</summary>
-        internal static GamePersistence BorrowedWorld;
+        /// <summary>The graph the next load-by-guid will serve (staged copy).</summary>
+        internal static GamePersistence Pending;
+
+        /// <summary>The served graph that is (or was, mid-swap) the live Instance.</summary>
+        internal static GamePersistence Loaded;
+
+        /// <summary>Drop everything borrowed — the whole cleanup for a visit.</summary>
+        internal static void Clear()
+        {
+            Pending = null;
+            Loaded = null;
+        }
 
         [HarmonyPrefix]
         [HarmonyPatch(typeof(FileSystemPersistenceService), nameof(FileSystemPersistenceService.LoadGamePersistenceAsync))]
         private static bool ServeFromMemory(SerializedGuid guid, ref UniTask<GamePersistence> __result)
         {
-            if (BorrowedWorld != null && BorrowedWorld.Guid == guid)
+            if (Pending != null && Pending.Guid == guid)
             {
                 MoonlightTogetherPlugin.Log.LogInfo("[Visit] Serving the borrowed world from memory (no save file involved).");
-                __result = UniTask.FromResult(BorrowedWorld);
+                Loaded = Pending;
+                __result = UniTask.FromResult(Pending);
                 return false;
             }
             return true;

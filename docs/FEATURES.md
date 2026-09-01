@@ -13,6 +13,7 @@ Capability inventory. Status: 🔬 research · 📋 planned · 🚧 building · 
 | Chat bubbles / emotes | 📋 planned | Phase 2 — game's PlayEmote makes replay nearly free |
 | World visiting (walk a friend's actual farm) | ✅ working over LAN | 2026-08-31 — round trip + quit verified; RAM-only borrowed worlds (see DECISIONS) |
 | Native game UI (popups, Play Together menu) | ✅ verified 0.1.18 | 2026-09-01 — GenericPopupScreen throughout: friends list, confirms, disconnect notice |
-| World heartbeat (clock/day/weather sync while visiting) | 🚧 testing (0.1.20) | Phase 4 slice 1 — guest day frozen, host owns the calendar |
-| Interaction sync (guest actions land in host's world) | 📋 planned | Phase 4 slices 2-4 — design in PHASE4-INTERACTION-SYNC.md |
+| World heartbeat (clock/day/weather sync while visiting) | 🚧 testing (0.1.22) | Phase 4 slice 1 — guest day frozen, host owns the calendar |
+| Day-rollover resync (guest reloads host's new day) | 🚧 testing (0.1.22) | Phase 4 slice 3 — auto world re-transfer ~5s after the host wakes |
+| Interaction sync: harvest + water mirroring | 🚧 testing (0.1.22) | Phase 4 slice 2 — guest actions land in the host's real world; more verbs later |
 | Shared progress (one save, two players) | ✅ by design | subsumed by Phase 4: the host's save IS the shared world |

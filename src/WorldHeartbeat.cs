@@ -19,9 +19,16 @@ namespace MoonlightTogether
         private const float SendInterval = 2f;
         private const float SnapThreshold = 0.0005f;
 
+        /// <summary>Grace before the resync request, so the host's wake-up sequence (daily
+        /// update screens, room load) settles before we serialize their world.</summary>
+        private const float ResyncDelay = 5f;
+        private const float ResyncRetryInterval = 90f;
+
         private GhostSession subscribed;
         private float nextSend;
-        private int lastNotifiedHostDay = int.MinValue;
+        private int resyncRequestedForDay = int.MinValue;
+        private float resyncDueAt;
+        private float resyncRetryAt;
         private bool passOutGuardArmed;
         private bool passOutPreviousValue;
 
@@ -30,6 +37,12 @@ namespace MoonlightTogether
             ResubscribeIfSessionChanged();
             SendIfDue();
             DrivePassOutGuard();
+
+            if (resyncDueAt > 0f && Time.time >= resyncDueAt)
+            {
+                resyncDueAt = 0f;
+                WorldVisit.Instance?.RequestResync();
+            }
         }
 
         private void ResubscribeIfSessionChanged()
@@ -78,12 +91,16 @@ namespace MoonlightTogether
                 time.DayProgression = dayProgression;
             }
 
-            if (totalDay != time.TotalDay && totalDay != lastNotifiedHostDay)
+            // Host's day rolled: this copy must never trail the live world — schedule a fresh
+            // world transfer (with a retry window in case the first request times out).
+            if (totalDay != time.TotalDay
+                && (totalDay != resyncRequestedForDay || Time.time >= resyncRetryAt))
             {
-                lastNotifiedHostDay = totalDay;
+                resyncRequestedForDay = totalDay;
+                resyncRetryAt = Time.time + ResyncRetryInterval;
+                resyncDueAt = Time.time + ResyncDelay;
                 MoonlightTogetherPlugin.Log.LogInfo(
-                    $"[Heartbeat] Host is on day {totalDay}, this copy is on day {time.TotalDay} (they slept). World resync lands in a later build.");
-                SessionHud.ShowNotice("Your host has started a new day.\nTheir world has moved on - things here may look a day behind until you visit again.");
+                    $"[Heartbeat] Host is on day {totalDay}, this copy is on day {time.TotalDay} (they slept) - fetching a fresh copy of their world in {ResyncDelay:0}s.");
             }
 
             if (!weatherGuid.IsEmpty && MonoBehaviourSingleton<WeatherController>.Exists)

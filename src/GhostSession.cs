@@ -83,13 +83,28 @@ namespace MoonlightTogether
 
         public void RequestWorld() => transport.Send(Protocol.EncodeWorldRequest(), reliable: true);
 
-        public void SendWorldBlob(byte[] blob) => worldTransfer.SendBlob(blob);
+        public void SendWorldBlob(byte[] blob)
+        {
+            ServedWorld = true;
+            worldTransfer.SendBlob(blob);
+        }
 
         /// <summary>The peer's world-heartbeat arrived (dayProgression, totalDay, weather guid).</summary>
         public event Action<float, int, SerializedGuid> OnHeartbeat;
 
         public void SendHeartbeat(float dayProgression, int totalDay, SerializedGuid weather)
             => transport.Send(Protocol.EncodeHeartbeat(dayProgression, totalDay, weather), reliable: false);
+
+        /// <summary>The peer performed a world-changing action (verb, room, roomInstance, object, extra).</summary>
+        public event Action<Protocol.WorldVerb, SerializedGuid, SerializedGuid, SerializedGuid, SerializedGuid> OnWorldAction;
+
+        public void SendWorldAction(Protocol.WorldVerb verb, SerializedGuid room, SerializedGuid roomInstance,
+                                    SerializedGuid obj, SerializedGuid extra)
+            => transport.Send(Protocol.EncodeWorldAction(verb, room, roomInstance, obj, extra), reliable: true);
+
+        /// <summary>True once we've streamed our world to the peer — i.e. they are (or are
+        /// becoming) a guest in OUR world, so world-action mirroring applies.</summary>
+        internal bool ServedWorld { get; private set; }
 
         /// <summary>Mod version for the handshake; the Debug cfg override lets one local
         /// instance fake a mismatch so the refusal path is testable solo.</summary>
@@ -260,6 +275,11 @@ namespace MoonlightTogether
             else if (Protocol.TryDecodeHeartbeat(data, out float prog, out int day, out SerializedGuid weather))
             {
                 if (helloOk) OnHeartbeat?.Invoke(prog, day, weather);
+            }
+            else if (Protocol.TryDecodeWorldAction(data, out Protocol.WorldVerb verb, out SerializedGuid room,
+                         out SerializedGuid roomInstance, out SerializedGuid obj, out SerializedGuid extra))
+            {
+                if (helloOk) OnWorldAction?.Invoke(verb, room, roomInstance, obj, extra);
             }
         }
 

@@ -106,7 +106,7 @@ namespace MoonlightTogether
                 nextMenuPoll = Time.time + 0.5f;
                 if (MenuLoad.TryGetMainMenu(out _))
                 {
-                    BorrowedWorldLoader.BorrowedWorld = null; // drop the RAM copy - that IS the cleanup (and clears VisitGuid)
+                    BorrowedWorldLoader.Clear(); // drop the RAM copies - that IS the cleanup (and clears VisitGuid)
                     if (stage == Stage.MenuNotice)
                     {
                         SessionHud.ShowNotice("Your host has disconnected.\nThe session has ended.");
@@ -203,6 +203,17 @@ namespace MoonlightTogether
             EventBus.OnExitGameRequest.Dispatch();
         }
 
+        /// <summary>The host's day rolled: fetch their world again and reload in — the guest's
+        /// copy must never trail the live world by a day (heartbeat triggers this).</summary>
+        internal void RequestResync()
+        {
+            if (!VisitGuard.IsVisiting || stage != Stage.Idle || GhostSession.Active == null) return;
+            MoonlightTogetherPlugin.Log.LogInfo("[Visit] Host started a new day - fetching a fresh copy of their world...");
+            stage = Stage.AwaitingBlob;
+            requestTimeoutAt = Time.time + 60f;
+            GhostSession.Active.RequestWorld();
+        }
+
         private void ResubscribeIfSessionChanged()
         {
             if (GhostSession.Active == subscribed) return;
@@ -296,17 +307,24 @@ namespace MoonlightTogether
             // library, and the guid must never collide with a real save on disk).
             visited.Guid = SerializedGuid.NewGuid();
             visitGuid = visited.Guid;
-            if (GamePersistence.Instance != null) homeGuid = GamePersistence.Instance.Guid; // else set at seamless start
+            bool resync = VisitGuard.IsVisiting; // fresh copy of a world we're already inside
+            if (GamePersistence.Instance != null && !resync)
+            {
+                homeGuid = GamePersistence.Instance.Guid; // never the borrowed guid (resync case)
+            }
 
             // RAM only: BorrowedWorldLoader serves this graph to the game's load pipeline.
             // Nothing is written to the save library — no slot, no meta, nothing to clean up.
-            BorrowedWorldLoader.BorrowedWorld = visited; // VisitGuard.VisitGuid derives from this
+            // During a resync the OLD copy stays Loaded (and save-guarded) until this one serves.
+            BorrowedWorldLoader.Pending = visited;
 
             pendingLoadGuid = visitGuid;
             stage = Stage.WaitingForMenu;
             if (GamePersistence.Instance != null)
             {
-                log.LogInfo("[Visit] Their world arrived (kept in memory - your save list is untouched). Leaving your world; it saves normally. Press the visit key again anytime to go home.");
+                log.LogInfo(resync
+                    ? "[Visit] Fresh copy of the host's world arrived - reloading to catch up with their new day."
+                    : "[Visit] Their world arrived (kept in memory - your save list is untouched). Leaving your world; it saves normally. Press the visit key again anytime to go home.");
                 EventBus.OnExitGameRequest.Dispatch();
             }
             else

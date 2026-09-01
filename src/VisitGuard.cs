@@ -16,16 +16,19 @@ namespace MoonlightTogether
     [HarmonyPatch]
     internal static class VisitGuard
     {
-        /// <summary>The sentinel GUID of the staged/loaded borrowed world (default = none).
-        /// DERIVED from the RAM copy — the guard and the loader can never disagree about
-        /// whether a visit exists; dropping BorrowedWorld clears this too.</summary>
+        /// <summary>The sentinel GUID of the loaded (or, pre-load, staged) borrowed world.
+        /// DERIVED from the RAM copies — the guard and the loader can never disagree about
+        /// whether a visit exists; dropping the copies clears this too.</summary>
         internal static SerializedGuid VisitGuid
-            => BorrowedWorldLoader.BorrowedWorld?.Guid ?? default;
+            => BorrowedWorldLoader.Loaded?.Guid ?? BorrowedWorldLoader.Pending?.Guid ?? default;
 
+        /// <summary>True while the live Instance IS a borrowed graph — by reference, so it
+        /// stays true through a mid-visit resync (old copy still loaded, new copy pending)
+        /// and save-suppression can never lapse during the swap.</summary>
         internal static bool IsVisiting
-            => !VisitGuid.IsEmpty
-               && GamePersistence.Instance != null
-               && GamePersistence.Instance.Guid == VisitGuid;
+            => GamePersistence.Instance != null
+               && (ReferenceEquals(GamePersistence.Instance, BorrowedWorldLoader.Loaded)
+                   || ReferenceEquals(GamePersistence.Instance, BorrowedWorldLoader.Pending));
 
         [HarmonyPrefix]
         [HarmonyPatch(typeof(GamePersistence), nameof(GamePersistence.SaveAsync))]
