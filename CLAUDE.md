@@ -20,8 +20,9 @@ Multiplayer mod for Moonlight Peaks, currently in **planning/feasibility**. Orie
 - **The `ITransport` seam is sacred** — no TRANSPORT-level Steamworks (messages, sessions,
   send/poll) outside `SteamTransport.cs`, so the LAN dev transport and tests stay possible.
   Lobby/social Steamworks (matchmaking, friends, invites) is exempt by decision (see
-  DECISIONS: invite flow) and lives only in the Steam-family files: `SteamLobby`,
-  `ConnectPanel`.
+  DECISIONS: invite flow) and lives only in the Steam-family files — `SteamLobby`,
+  `ConnectPanel` — plus the DevMode-only spikes in `src/spikes/` (kept as smoke tests;
+  `LobbyProbe` also touches relay init, accepted as probe scope).
 - **Phase boundaries are real**: Phase 1–2 code must not read or write world state beyond the
   local player's own presence data. If a change needs world state, it belongs to Phase 3 and a
   decision in `docs/DECISIONS.md`.
