@@ -111,6 +111,13 @@ namespace MoonlightTogether
         /// <summary>The world owner's creature positions arrived (room, roomInstance, snaps).</summary>
         public event Action<SerializedGuid, SerializedGuid, Protocol.CreatureSnap[]> OnCreatureState;
 
+        /// <summary>A ground item appeared on the peer's side (room, roomInst, pickupGuid, itemGuid, amount, quality, pos).</summary>
+        public event Action<SerializedGuid, SerializedGuid, SerializedGuid, SerializedGuid, int, byte, Vector3> OnPickupSpawn;
+
+        public void SendPickupSpawn(SerializedGuid room, SerializedGuid roomInstance, SerializedGuid pickupGuid,
+                                    SerializedGuid itemGuid, int amount, byte quality, Vector3 pos)
+            => transport.Send(Protocol.EncodePickupSpawn(room, roomInstance, pickupGuid, itemGuid, amount, quality, pos), reliable: true);
+
         public void SendCreatureStates(SerializedGuid room, SerializedGuid roomInstance, System.Collections.Generic.List<Protocol.CreatureSnap> snaps)
             => transport.Send(Protocol.EncodeCreatureState(room, roomInstance, snaps), reliable: false);
 
@@ -307,6 +314,13 @@ namespace MoonlightTogether
                          out SerializedGuid creatureRoomInstance, out Protocol.CreatureSnap[] snaps))
             {
                 if (helloOk) OnCreatureState?.Invoke(creatureRoom, creatureRoomInstance, snaps);
+            }
+            else if (Protocol.TryDecodePickupSpawn(data, out SerializedGuid pickupRoom, out SerializedGuid pickupRoomInstance,
+                         out SerializedGuid pickupGuid, out SerializedGuid pickupItem, out int pickupAmount,
+                         out byte pickupQuality, out Vector3 pickupPos))
+            {
+                if (helloOk) OnPickupSpawn?.Invoke(pickupRoom, pickupRoomInstance, pickupGuid, pickupItem,
+                    pickupAmount, pickupQuality, pickupPos);
             }
         }
 

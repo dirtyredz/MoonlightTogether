@@ -102,6 +102,8 @@ namespace MoonlightTogether
             host.AddComponent<SleepShow>();
             host.AddComponent<WorldActionSync>();
             host.AddComponent<CreatureSync>();
+            host.AddComponent<PickupSync>();
+            host.AddComponent<ChestSync>();
             if (DevMode.Value)
             {
                 host.AddComponent<GhostSpike>();
@@ -121,6 +123,7 @@ namespace MoonlightTogether
             harmony.PatchAll(typeof(CaptureHuntDiagnostics));
             harmony.PatchAll(typeof(HitCapturePatch));
             harmony.PatchAll(typeof(ToolSwingCapture));
+            harmony.PatchAll(typeof(PickupCapturePatch));
             harmony.PatchAll(typeof(VisitDiagnostics));
             harmony.PatchAll(typeof(PauseMenuButton));
 

@@ -72,7 +72,7 @@ namespace MoonlightTogether
         }
 
         /// <summary>Mirroring applies only while a visit ties the two worlds together.</summary>
-        private static bool MirroringActive(out GhostSession active)
+        internal static bool MirroringActive(out GhostSession active)
         {
             active = GhostSession.Active;
             return active != null && active.HandshakeOk
@@ -202,6 +202,8 @@ namespace MoonlightTogether
                     case Protocol.WorldVerb.Place: ApplyPlace(obj, extra, sameRoom, amount, aux); break;
                     case Protocol.WorldVerb.ChestState: ApplyChestState(obj, sameRoom, amount); break;
                     case Protocol.WorldVerb.ChopDamage: ApplyChopDamage(obj, sameRoom, amount); break;
+                    case Protocol.WorldVerb.PickupTaken: PickupSync.ApplyTaken(obj, sameRoom); break;
+                    case Protocol.WorldVerb.ChestDelta: ChestSync.Apply(obj, extra, amount, aux, sameRoom); break;
                 }
             }
             catch (System.Exception e)
@@ -607,6 +609,7 @@ namespace MoonlightTogether
         {
             if (WorldActionSync.Applying) return;
             WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.ChestState, __instance.GridObjectPersistence, 1);
+            ChestSync.Instance?.LocalChestOpened(__instance); // start diff-watching its contents
         }
 
         [HarmonyPostfix]
@@ -615,6 +618,7 @@ namespace MoonlightTogether
         {
             if (WorldActionSync.Applying) return;
             WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.ChestState, __instance.GridObjectPersistence, 0);
+            ChestSync.Instance?.LocalChestClosed(__instance);
         }
     }
 }

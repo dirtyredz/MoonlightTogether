@@ -17,5 +17,7 @@ Capability inventory. Status: 🔬 research · 📋 planned · 🚧 building · 
 | Day-rollover resync (guest reloads host's new day) | 🚧 testing (0.1.27) | Phase 4 slice 3 — auto world re-transfer once the host's cutscene ends |
 | Interaction sync: harvest + water mirroring | 🚧 testing (0.1.27) | Phase 4 slice 2 — guest actions land in the host's real world; more verbs later |
 | Sleep show (guest sees the day-change screens) | 🚧 testing (0.1.27) | host sleeps → guest tours calendar/rewards, black dip covers the swap; fade-cover fallback |
-| Creature sync (farm animals + pets mirror positions) | 🚧 testing (0.1.40) | owner streams ~4Hz; visitor parks copies in CreatureDirectorState and steers by guid; critters stay local |
+| Creature sync (farm animals + pets + NPCs mirror positions) | 🚧 testing (0.1.42) | owner streams ~4Hz; visitor parks copies and steers by identity; critters stay local |
+| Ground-item sync (shared pickups, no dupes) | 🚧 testing (0.1.42) | collection despawns the peer's twin; owner-side spawns replicate with shared guids; visitor produce rolls suppressed |
+| Chest transactions (shared chest contents) | 🚧 testing (0.1.42) | slot-diff while a chest is open → deltas apply to the same-guid chest on the peer |
 | Shared progress (one save, two players) | ✅ by design | subsumed by Phase 4: the host's save IS the shared world |

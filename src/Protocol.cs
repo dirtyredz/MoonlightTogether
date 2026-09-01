@@ -30,6 +30,44 @@ namespace MoonlightTogether
             WorldAction = 9,  // "I did VERB to grid object X in room R" — mirrored on the peer (Phase 4)
             HostSleep = 10,   // host's end-of-day sequence just started — guest fades out with them
             CreatureState = 11, // batch of creature positions in the owner's current room — ~4Hz, unreliable
+            PickupSpawn = 12,   // a ground item appeared (host-random produce/loot) — peer creates the twin
+        }
+
+        public static byte[] EncodePickupSpawn(SerializedGuid room, SerializedGuid roomInstance,
+            SerializedGuid pickupGuid, SerializedGuid itemGuid, int amount, byte quality, Vector3 pos)
+        {
+            using var ms = new MemoryStream(96);
+            using var w = new BinaryWriter(ms);
+            WriteHeader(w, MsgType.PickupSpawn);
+            WriteGuid(w, room);
+            WriteGuid(w, roomInstance);
+            WriteGuid(w, pickupGuid);
+            WriteGuid(w, itemGuid);
+            w.Write(amount);
+            w.Write(quality);
+            w.Write(pos.x); w.Write(pos.y); w.Write(pos.z);
+            return ms.ToArray();
+        }
+
+        public static bool TryDecodePickupSpawn(byte[] data, out SerializedGuid room, out SerializedGuid roomInstance,
+            out SerializedGuid pickupGuid, out SerializedGuid itemGuid, out int amount, out byte quality, out Vector3 pos)
+        {
+            room = default; roomInstance = default; pickupGuid = default; itemGuid = default;
+            amount = 0; quality = 0; pos = default;
+            if (Classify(data) != MsgType.PickupSpawn || data.Length < 4 + 64 + 4 + 1 + 12) return false;
+            try
+            {
+                using var r = new BinaryReader(new MemoryStream(data, 4, data.Length - 4));
+                room = ReadGuid(r);
+                roomInstance = ReadGuid(r);
+                pickupGuid = ReadGuid(r);
+                itemGuid = ReadGuid(r);
+                amount = r.ReadInt32();
+                quality = r.ReadByte();
+                pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                return true;
+            }
+            catch (Exception) { return false; }
         }
 
         public readonly struct CreatureSnap
@@ -90,6 +128,8 @@ namespace MoonlightTogether
             Place = 6,     // grid object placed/created (extra = item asset, amount = x, aux = y<<4|rot)
             ChestState = 7,// chest lid visual (amount 1 = opened, 0 = closed)
             ChopDamage = 8,// axe damage on a tree/stump (amount = delta) — peer runs its own fell on death
+            PickupTaken = 9, // a ground item was collected (guid = pickup persistence) — peer despawns quietly
+            ChestDelta = 10, // chest contents changed (extra = item, amount = ±count, aux = quality)
         }
 
         [Flags]
