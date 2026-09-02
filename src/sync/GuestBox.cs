@@ -39,14 +39,73 @@ namespace MoonlightTogether
             session = new SessionSubscription(s => s.OnGuestInventory += HostApply, s => s.OnGuestInventory -= HostApply);
         }
 
+        private bool wasSettled;
+
         private void Update()
         {
             session.Update();
+            DriveArrivalTakeover();
             GuestSendIfDue();
             if (!activeBoxGuid.IsEmpty && (GhostSession.Active == null || Time.time - lastFeedAt > 15f))
             {
                 activeBoxGuid = default; // guest gone — the satchel unlocks and just persists
             }
+        }
+
+        /// <summary>
+        /// The satchel is the CANONICAL guest inventory. Every arrival in a borrowed world
+        /// (fresh join AND mid-visit resync) wipes the backpack — which otherwise starts as a
+        /// COPY OF THE HOST'S inventory, the root of the "guest came back with the items the
+        /// host had removed" dupe — and refills it from the satchel carried inside the copy.
+        /// Whatever the host took out while the guest was away is genuinely gone.
+        /// </summary>
+        private void DriveArrivalTakeover()
+        {
+            bool settled = VisitGuard.IsVisiting
+                && WorldVisit.Instance != null && WorldVisit.Instance.SettledInBorrowedWorld;
+            if (settled && !wasSettled) ApplyArrivalInventory();
+            wasSettled = settled;
+        }
+
+        private void ApplyArrivalInventory()
+        {
+            Inventory inventory = Chicken.Utilities.MonoBehaviourSingleton<GameInventory>.Exists
+                ? Chicken.Utilities.MonoBehaviourSingleton<GameInventory>.Instance.Inventory
+                : null;
+            if (inventory == null || GamePersistence.Instance == null) return;
+
+            foreach (InventorySlotPersistence slot in inventory.Slots)
+            {
+                if (slot != null && slot.ItemAsset != null && slot.Amount > 0)
+                {
+                    inventory.RemoveItemFromSlot(slot, slot.Amount);
+                }
+            }
+
+            int restored = 0;
+            InventoryPersistence satchel = FindSatchelInCopy(BoxGuidFor(MyName()));
+            if (satchel != null)
+            {
+                foreach (InventorySlotPersistence slot in satchel.Slots)
+                {
+                    if (slot == null || slot.ItemAsset == null || slot.Amount <= 0) continue;
+                    inventory.AddItem(new ItemEntry(slot.ItemAsset, slot.Amount, slot.ItemQualityLevel));
+                    restored++;
+                }
+            }
+            lastSentHash = null; // force the next mirror feed
+            MoonlightTogetherPlugin.Log.LogInfo(
+                $"[GuestBox] Arrival: backpack reset ({(restored > 0 ? restored + " stacks restored from your satchel" : "satchel empty or absent")}).");
+        }
+
+        private static InventoryPersistence FindSatchelInCopy(SerializedGuid boxGuid)
+        {
+            foreach (RoomPersistence room in GamePersistence.Instance.Rooms)
+            {
+                InventoryPersistence found = room.Inventories.Find(boxGuid);
+                if (found != null) return found;
+            }
+            return null;
         }
 
         internal static SerializedGuid BoxGuidFor(string guestName)
@@ -167,18 +226,33 @@ namespace MoonlightTogether
             }
         }
 
+        private static readonly string[] ChestNameBlocklist =
+            { "Treasure", "Card", "Shipping", "Chester", "Mimic", "Reward", "Gift" };
+
         private ItemAsset ResolveChestItem()
         {
             if (chestItem != null) return chestItem;
+
+            string overrideName = MoonlightTogetherPlugin.GuestBoxItem.Value?.Trim();
+            ItemAsset best = null;
+            var candidates = new List<string>();
             foreach (ItemAsset item in Asset.GetAll<ItemAsset>())
             {
-                if (item != null && item.GridObjectAddon != null && item.name.Contains("Chest"))
+                if (item == null || item.GridObjectAddon == null || !item.name.Contains("Chest")) continue;
+                candidates.Add(item.name);
+                if (!string.IsNullOrEmpty(overrideName) && item.name == overrideName) { chestItem = item; break; }
+                bool blocked = false;
+                foreach (string bad in ChestNameBlocklist)
                 {
-                    chestItem = item;
-                    MoonlightTogetherPlugin.Log.LogInfo($"[GuestBox] Satchel chest asset: {item.name}.");
-                    break;
+                    if (item.name.Contains(bad)) { blocked = true; break; }
                 }
+                // Shortest unblocked name = the base variant ("Chest" beats "Chest_Fancy_Gold").
+                if (!blocked && (best == null || item.name.Length < best.name.Length)) best = item;
             }
+            chestItem ??= best;
+            MoonlightTogetherPlugin.Log.LogInfo(
+                $"[GuestBox] Satchel chest asset: {(chestItem != null ? chestItem.name : "NONE")} " +
+                $"(candidates: {string.Join(", ", candidates)}; override cfg GuestBoxItem: '{overrideName}').");
             return chestItem;
         }
 

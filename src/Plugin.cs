@@ -35,6 +35,7 @@ namespace MoonlightTogether
         internal static ConfigEntry<string> DevGuestSave;
         internal static ConfigEntry<string> FakeVersion;
         internal static ConfigEntry<string> VisitCleanupList;
+        internal static ConfigEntry<string> GuestBoxItem;
 
         private void Awake()
         {
@@ -83,6 +84,9 @@ namespace MoonlightTogether
             FakeVersion = Config.Bind(
                 "Debug", "FakeVersion", "",
                 "Debug only: pretend to be this mod version in the handshake (empty = real). Set in ONE instance to test the mismatch refusal.");
+            GuestBoxItem = Config.Bind(
+                "General", "GuestBoxItem", "",
+                "Exact item asset name to use for guest satchels (empty = auto-pick the plainest chest; the log lists all candidates).");
             VisitCleanupList = Config.Bind(
                 "Debug", "VisitCleanupList", "",
                 "Internal: borrowed visit save slots pending deletion at startup. Managed by the mod.");
