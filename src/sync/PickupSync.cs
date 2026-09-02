@@ -19,14 +19,60 @@ namespace MoonlightTogether
     /// </summary>
     internal sealed class PickupSync : MonoBehaviour
     {
+        /// <summary>Spawned pickups TWEEN to their landing spot (a drop tosses forward from
+        /// the player's feet) — replicate after the toss settles, with the LIVE position.
+        /// Bonus: pickups collected within the window (harvest produce flying straight to the
+        /// actor) never replicate at all.</summary>
+        private const float SettleDelay = 1.25f;
+
+        internal static PickupSync Instance;
+
         private SessionSubscription session;
+        private readonly List<(SerializedGuid guid, float sendAt)> pending = new List<(SerializedGuid, float)>();
 
         private void Awake()
         {
+            Instance = this;
             session = new SessionSubscription(s => s.OnPickupSpawn += ApplySpawn, s => s.OnPickupSpawn -= ApplySpawn);
         }
 
-        private void Update() => session.Update();
+        private void Update()
+        {
+            session.Update();
+            DrainPending();
+        }
+
+        private void DrainPending()
+        {
+            for (int i = pending.Count - 1; i >= 0; i--)
+            {
+                if (Time.time < pending[i].sendAt) continue;
+                SerializedGuid guid = pending[i].guid;
+                pending.RemoveAt(i);
+
+                foreach (PickupView view in PickupView.All)
+                {
+                    if (view == null || view.PickupPersistence == null || view.PickupPersistence.Guid != guid) continue;
+                    if (view.PickupPersistence.IsBeingPickedUp) break; // being collected — never rested
+                    SendSpawn(view);
+                    break;
+                }
+                // Not found = collected/destroyed during the settle window — nothing to mirror.
+            }
+        }
+
+        private void SendSpawn(PickupView view)
+        {
+            if (!WorldActionSync.MirroringActive(out GhostSession peer)) return;
+            PickupPersistence p = view.PickupPersistence;
+            if (p.ItemEntry.ItemAsset == null) return;
+            RoomAsset room = GamePersistence.CurrentRoomAsset;
+            peer.SendPickupSpawn(room != null ? room.SerializedGuid : default,
+                GamePersistence.Instance.CurrentRoomInstanceGuid,
+                p.Guid, p.ItemEntry.ItemAsset.SerializedGuid,
+                p.ItemEntry.Amount, (byte)p.ItemEntry.ItemQualityLevel,
+                view.transform.position); // LIVE, post-toss position — not the spawn point
+        }
 
         // ---- capture ----
 
@@ -45,14 +91,8 @@ namespace MoonlightTogether
         internal static void ReportSpawn(PickupView view)
         {
             if (WorldActionSync.Applying || view == null || view.PickupPersistence == null) return;
-            if (!WorldActionSync.MirroringActive(out GhostSession peer)) return;
-            PickupPersistence p = view.PickupPersistence;
-            if (p.ItemEntry.ItemAsset == null) return;
-            RoomAsset room = GamePersistence.CurrentRoomAsset;
-            peer.SendPickupSpawn(room != null ? room.SerializedGuid : default,
-                GamePersistence.Instance.CurrentRoomInstanceGuid,
-                p.Guid, p.ItemEntry.ItemAsset.SerializedGuid,
-                p.ItemEntry.Amount, (byte)p.ItemEntry.ItemQualityLevel, p.Position);
+            if (!WorldActionSync.MirroringActive(out _)) return;
+            Instance?.pending.Add((view.PickupPersistence.Guid, Time.time + SettleDelay));
         }
 
         // ---- apply ----
