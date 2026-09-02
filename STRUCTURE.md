@@ -52,6 +52,7 @@ nesting, not responsibility folders).
 | `src/sync/CreatureSync.cs` | Phase 4: creature + NPC position mirroring (owner streams, visitor parks + steers by identity) |
 | `src/sync/PickupSync.cs` | Ground-item mirroring: collection despawns the twin, owner spawns replicate, visitor produce rolls suppressed |
 | `src/sync/ChestSync.cs` | Chest-content mirroring by slot diff while a chest is open (clicks, drags, swaps uniformly) |
+| `src/sync/GuestBox.cs` | The guest's satchel: a real host-world chest mirroring the guest inventory, persists after logoff |
 | `src/ghost/ToolSwingCapture.cs` | Per-swing ToolUse capture via the SetTrigger(parameter asset) extension patch |
 | `src/ui/ConnectPanel.cs` | Play Together menu via the game's own GenericPopupScreen: friend invites, stop confirm |
 | `src/ui/PauseMenuButton.cs` | Native-cloned pause-menu button opening the ConnectPanel |

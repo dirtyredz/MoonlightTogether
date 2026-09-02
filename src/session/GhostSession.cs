@@ -111,6 +111,12 @@ namespace MoonlightTogether
         /// <summary>The world owner's creature positions arrived (room, roomInstance, snaps).</summary>
         public event Action<SerializedGuid, SerializedGuid, Protocol.CreatureSnap[]> OnCreatureState;
 
+        /// <summary>The visiting guest's inventory snapshot arrived (name, entries) — satchel feed.</summary>
+        public event Action<string, Protocol.InvEntry[]> OnGuestInventory;
+
+        public void SendGuestInventory(string guestName, System.Collections.Generic.List<Protocol.InvEntry> entries)
+            => transport.Send(Protocol.EncodeGuestInventory(guestName, entries), reliable: true);
+
         /// <summary>A ground item appeared on the peer's side (room, roomInst, pickupGuid, itemGuid, amount, quality, pos).</summary>
         public event Action<SerializedGuid, SerializedGuid, SerializedGuid, SerializedGuid, int, byte, Vector3> OnPickupSpawn;
 
@@ -314,6 +320,10 @@ namespace MoonlightTogether
                          out SerializedGuid creatureRoomInstance, out Protocol.CreatureSnap[] snaps))
             {
                 if (helloOk) OnCreatureState?.Invoke(creatureRoom, creatureRoomInstance, snaps);
+            }
+            else if (Protocol.TryDecodeGuestInventory(data, out string guestName, out Protocol.InvEntry[] guestEntries))
+            {
+                if (helloOk) OnGuestInventory?.Invoke(guestName, guestEntries);
             }
             else if (Protocol.TryDecodePickupSpawn(data, out SerializedGuid pickupRoom, out SerializedGuid pickupRoomInstance,
                          out SerializedGuid pickupGuid, out SerializedGuid pickupItem, out int pickupAmount,

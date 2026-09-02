@@ -20,4 +20,5 @@ Capability inventory. Status: 🔬 research · 📋 planned · 🚧 building · 
 | Creature sync (farm animals + pets + NPCs mirror positions) | 🚧 testing (0.1.42) | owner streams ~4Hz; visitor parks copies and steers by identity; critters stay local |
 | Ground-item sync (shared pickups, no dupes) | 🚧 testing (0.1.42) | collection despawns the peer's twin; owner-side spawns replicate with shared guids; visitor produce rolls suppressed |
 | Chest transactions (shared chest contents) | 🚧 testing (0.1.42) | slot-diff while a chest is open → deltas apply to the same-guid chest on the peer |
+| Guest satchel (guest inventory persists in the host world) | 🚧 testing (0.1.44) | auto-spawned chest mirrors the guest live (locked while connected); stays for the host after logoff |
 | Shared progress (one save, two players) | ✅ by design | subsumed by Phase 4: the host's save IS the shared world |

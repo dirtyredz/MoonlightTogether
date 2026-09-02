@@ -31,6 +31,51 @@ namespace MoonlightTogether
             HostSleep = 10,   // host's end-of-day sequence just started — guest fades out with them
             CreatureState = 11, // batch of creature positions in the owner's current room — ~4Hz, unreliable
             PickupSpawn = 12,   // a ground item appeared (host-random produce/loot) — peer creates the twin
+            GuestInventory = 13, // the visiting guest's full inventory snapshot — feeds the host-side satchel
+        }
+
+        public readonly struct InvEntry
+        {
+            public readonly SerializedGuid Item;
+            public readonly byte Quality;
+            public readonly int Amount;
+            public InvEntry(SerializedGuid item, byte quality, int amount) { Item = item; Quality = quality; Amount = amount; }
+        }
+
+        public static byte[] EncodeGuestInventory(string guestName, List<InvEntry> entries)
+        {
+            using var ms = new MemoryStream(80 + entries.Count * 21);
+            using var w = new BinaryWriter(ms);
+            WriteHeader(w, MsgType.GuestInventory);
+            WriteShortString(w, guestName);
+            w.Write((byte)Math.Min(entries.Count, 255));
+            for (int i = 0; i < entries.Count && i < 255; i++)
+            {
+                WriteGuid(w, entries[i].Item);
+                w.Write(entries[i].Quality);
+                w.Write(entries[i].Amount);
+            }
+            return ms.ToArray();
+        }
+
+        public static bool TryDecodeGuestInventory(byte[] data, out string guestName, out InvEntry[] entries)
+        {
+            guestName = null; entries = null;
+            if (Classify(data) != MsgType.GuestInventory) return false;
+            try
+            {
+                using var r = new BinaryReader(new MemoryStream(data, 4, data.Length - 4));
+                guestName = ReadShortString(r);
+                entries = new InvEntry[r.ReadByte()];
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    SerializedGuid item = ReadGuid(r);
+                    byte quality = r.ReadByte();
+                    entries[i] = new InvEntry(item, quality, r.ReadInt32());
+                }
+                return true;
+            }
+            catch (Exception) { return false; }
         }
 
         public static byte[] EncodePickupSpawn(SerializedGuid room, SerializedGuid roomInstance,

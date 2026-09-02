@@ -117,6 +117,13 @@ namespace MoonlightTogether
             MoonlightTogetherPlugin.Log.LogInfo($"[ChestSync] Applied chest delta {delta:+#;-#} of {item.name} to {chestGuid}.");
 
             // If we're watching this chest too, absorb the change so it isn't echoed back.
+            RefreshIfWatching(chest);
+        }
+
+        /// <summary>Absorb an external mutation of a watched chest into the snapshot (peer
+        /// deltas, satchel mirror writes) so it is never echoed back over the wire.</summary>
+        internal static void RefreshIfWatching(Chest chest)
+        {
             if (Instance != null && Instance.watched == chest) Aggregate(chest, Instance.snapshot);
         }
     }
