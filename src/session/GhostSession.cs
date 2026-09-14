@@ -95,12 +95,12 @@ namespace MoonlightTogether
         public void SendHeartbeat(float dayProgression, int totalDay, SerializedGuid weather)
             => transport.Send(Protocol.EncodeHeartbeat(dayProgression, totalDay, weather), reliable: false);
 
-        /// <summary>The peer performed a world-changing action (verb, room, roomInstance, object, extra, amount, aux).</summary>
-        public event Action<Protocol.WorldVerb, SerializedGuid, SerializedGuid, SerializedGuid, SerializedGuid, int, int> OnWorldAction;
+        /// <summary>The peer performed a world-changing action (verb, room, roomInstance, object, extra, amount, aux, aux2).</summary>
+        public event Action<Protocol.WorldVerb, SerializedGuid, SerializedGuid, SerializedGuid, SerializedGuid, int, int, int> OnWorldAction;
 
         public void SendWorldAction(Protocol.WorldVerb verb, SerializedGuid room, SerializedGuid roomInstance,
-                                    SerializedGuid obj, SerializedGuid extra, int amount = 0, int aux = 0)
-            => transport.Send(Protocol.EncodeWorldAction(verb, room, roomInstance, obj, extra, amount, aux), reliable: true);
+                                    SerializedGuid obj, SerializedGuid extra, int amount = 0, int aux = 0, int aux2 = 0)
+            => transport.Send(Protocol.EncodeWorldAction(verb, room, roomInstance, obj, extra, amount, aux, aux2), reliable: true);
 
         /// <summary>Fire an animator trigger on the peer's ghost (e.g. the tree-shake grab).</summary>
         public void FireGhostTrigger(AnimatorParameterAsset trigger) => puppet.FireTrigger(trigger);
@@ -308,9 +308,9 @@ namespace MoonlightTogether
             }
             else if (Protocol.TryDecodeWorldAction(data, out Protocol.WorldVerb verb, out SerializedGuid room,
                          out SerializedGuid roomInstance, out SerializedGuid obj, out SerializedGuid extra,
-                         out int amount, out int aux))
+                         out int amount, out int aux, out int aux2))
             {
-                if (helloOk) OnWorldAction?.Invoke(verb, room, roomInstance, obj, extra, amount, aux);
+                if (helloOk) OnWorldAction?.Invoke(verb, room, roomInstance, obj, extra, amount, aux, aux2);
             }
             else if (Protocol.Classify(data) == Protocol.MsgType.HostSleep)
             {

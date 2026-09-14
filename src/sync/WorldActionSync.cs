@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Reflection;
 using Chicken.Utilities;
 using HarmonyLib;
 using UnityEngine;
@@ -88,17 +87,14 @@ namespace MoonlightTogether
         internal void ReportHarvest(GridObjectPersistence obj, string source)
         {
             if (Applying || obj == null) return;
-            bool active = MirroringActive(out GhostSession peer);
-            // Diagnostic on purpose: harvest mirroring failed silently in a test round — this
-            // line proves whether CAPTURE fired regardless of the gates.
-            MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Local {source} harvest of {obj.Guid} (mirroring {(active ? "on" : "off")}).");
-            if (!active) return;
+            if (!MirroringActive(out GhostSession peer)) return;
             MarkSent(obj.Guid);
             RoomAsset room = GamePersistence.CurrentRoomAsset;
             peer.SendWorldAction(Protocol.WorldVerb.Harvest,
                 room != null ? room.SerializedGuid : default,
                 GamePersistence.Instance.CurrentRoomInstanceGuid,
                 obj.Guid, default);
+            MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Sent {source} harvest of {obj.Guid}.");
         }
 
         internal static void ReportWatered(WaterableView view, WaterTypeAsset waterType)
@@ -136,7 +132,7 @@ namespace MoonlightTogether
                 room != null ? room.SerializedGuid : default,
                 GamePersistence.Instance.CurrentRoomInstanceGuid,
                 obj.Guid, obj.ItemAsset.SerializedGuid,
-                obj.Position.x, (obj.Position.y << 4) | (obj.Rotation & 0xF));
+                obj.Position.x, obj.Position.y, obj.Rotation);
             MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Sent placement of {obj.ItemAsset.name} at {obj.Position}.");
         }
 
@@ -155,8 +151,6 @@ namespace MoonlightTogether
         {
             if (Applying || obj == null) return;
             bool mirroring = MirroringActive(out GhostSession peer);
-            // Diagnostic on purpose (like ReportHarvest): proves capture fires regardless of gates.
-            MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Local destroy of {obj.Guid} (mirroring {(mirroring ? "on" : "off")}).");
             if (WorldVisit.Instance != null && WorldVisit.Instance.Busy) return; // world transitions
             if (WasJustSent(obj.Guid)) return; // a harvest's own destroy — the peer's replay destroys theirs
             if (!mirroring) return;
@@ -177,17 +171,13 @@ namespace MoonlightTogether
         // ---- apply (peer did something; replay it here) ----
 
         private void Apply(Protocol.WorldVerb verb, SerializedGuid room, SerializedGuid roomInstance,
-                           SerializedGuid obj, SerializedGuid extra, int amount, int aux)
+                           SerializedGuid obj, SerializedGuid extra, int amount, int aux, int aux2)
         {
             if (!MirroringActive(out _)) return;
 
             RoomAsset myRoom = GamePersistence.CurrentRoomAsset;
             bool sameRoom = myRoom != null && myRoom.SerializedGuid == room
                             && GamePersistence.Instance.CurrentRoomInstanceGuid == roomInstance;
-
-            // Hunt diagnostic: every received action, before any branch can silently bail.
-            MoonlightTogetherPlugin.Log.LogInfo(
-                $"[ActionSync] Received {verb} for {obj} (sameRoom: {sameRoom}; their room {room}/{roomInstance}, mine {(myRoom != null ? myRoom.SerializedGuid.ToString() : "none")}/{GamePersistence.Instance.CurrentRoomInstanceGuid}).");
 
             Applying = true;
             try
@@ -199,7 +189,7 @@ namespace MoonlightTogether
                     case Protocol.WorldVerb.Destroy: ApplyDestroy(obj, sameRoom); break;
                     case Protocol.WorldVerb.TreeShake: ApplyTreeShake(obj, sameRoom, amount); break;
                     case Protocol.WorldVerb.ScytheHit: ApplyScytheHit(obj, sameRoom, amount); break;
-                    case Protocol.WorldVerb.Place: ApplyPlace(obj, extra, sameRoom, amount, aux); break;
+                    case Protocol.WorldVerb.Place: ApplyPlace(obj, extra, sameRoom, amount, aux, aux2); break;
                     case Protocol.WorldVerb.ChestState: ApplyChestState(obj, sameRoom, amount); break;
                     case Protocol.WorldVerb.ChopDamage: ApplyChopDamage(obj, sameRoom, amount); break;
                     case Protocol.WorldVerb.PickupTaken: PickupSync.ApplyTaken(obj, sameRoom); break;
@@ -281,7 +271,7 @@ namespace MoonlightTogether
             }
         }
 
-        private static void ApplyPlace(SerializedGuid obj, SerializedGuid itemGuid, bool sameRoom, int amount, int aux)
+        private static void ApplyPlace(SerializedGuid obj, SerializedGuid itemGuid, bool sameRoom, int x, int y, int rotation)
         {
             if (!sameRoom)
             {
@@ -292,11 +282,11 @@ namespace MoonlightTogether
             {
                 // Same guid already present = the peer MOVED it (remove + re-add fires the
                 // placement event with the existing identity). Replay as a move.
-                var newPos = new Vector2Int(amount, aux >> 4);
+                var newPos = new Vector2Int(x, y);
                 MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] {obj} already exists - applying as a move to {newPos}.");
                 existing.RemoveFromGrid();
                 existing.SetPosition(newPos);
-                if (existing.GridObjectPersistence != null) existing.GridObjectPersistence.Rotation = aux & 0xF;
+                if (existing.GridObjectPersistence != null) existing.GridObjectPersistence.Rotation = rotation;
                 existing.AddToGrid();
                 return;
             }
@@ -306,8 +296,8 @@ namespace MoonlightTogether
                 MoonlightTogetherPlugin.Log.LogWarning($"[ActionSync] Placement of unknown item {itemGuid} - skipped.");
                 return;
             }
-            var position = new Vector2Int(amount, aux >> 4);
-            IGridObjectView.InstantiateNew(obj, new ItemEntry(item), position, aux & 0xF);
+            var position = new Vector2Int(x, y);
+            IGridObjectView.InstantiateNew(obj, new ItemEntry(item), position, rotation);
             MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Applied peer placement of {item.name} at {position}.");
         }
 
@@ -410,215 +400,6 @@ namespace MoonlightTogether
                 return;
             }
             MoonlightTogetherPlugin.Log.LogWarning($"[ActionSync] Watering of {obj}: room {roomKey} not found - skipped.");
-        }
-    }
-
-    /// <summary>
-    /// Turns the per-frame watering stream into one "this plant is now watered today" edge:
-    /// the crossing of the same threshold the game itself uses for the day log.
-    /// </summary>
-    [HarmonyPatch]
-    internal static class WaterCapturePatch
-    {
-        private static readonly FieldInfo ThresholdField =
-            AccessTools.Field(typeof(WaterableView), "autoWaterThreshold");
-
-        [HarmonyPrefix]
-        [HarmonyPatch(typeof(WaterableView), nameof(WaterableView.ReceiveWater))]
-        private static void Before(WaterableView __instance, out float __state)
-            => __state = __instance.WaterablePersistence?.WateredAmount ?? -1f;
-
-        [HarmonyPostfix]
-        [HarmonyPatch(typeof(WaterableView), nameof(WaterableView.ReceiveWater))]
-        private static void After(WaterableView __instance, WaterTypeAsset waterTypeAsset, float __state)
-        {
-            if (WorldActionSync.Applying || __state < 0f || __instance.WaterablePersistence == null) return;
-            float threshold = (float)ThresholdField.GetValue(__instance);
-            if (__state < threshold && __instance.WaterablePersistence.WateredAmount >= threshold)
-            {
-                MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Local watering crossed the threshold on {__instance.GridObjectPersistence?.Guid}.");
-                WorldActionSync.ReportWatered(__instance, waterTypeAsset);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Forage and tree-shake harvests do NOT fire the crop OnPlantHarvest signal — capture
-    /// their own HarvestAndDestroyIfNeeded implementations. The prefix records whether the
-    /// call will actually harvest (it early-returns when not harvestable). Postfixes log
-    /// unconditionally while the dead-capture hunt is on.
-    /// </summary>
-    [HarmonyPatch]
-    internal static class HarvestCapturePatch
-    {
-        [HarmonyPrefix]
-        [HarmonyPatch(typeof(SingleHarvestInteractable), nameof(SingleHarvestInteractable.HarvestAndDestroyIfNeeded))]
-        private static void ForageBefore(SingleHarvestInteractable __instance, out bool __state)
-            => __state = __instance.IsHarvestable;
-
-        [HarmonyPostfix]
-        [HarmonyPatch(typeof(SingleHarvestInteractable), nameof(SingleHarvestInteractable.HarvestAndDestroyIfNeeded))]
-        private static void ForageAfter(SingleHarvestInteractable __instance, bool __state)
-        {
-            MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Forage HarvestAndDestroy ran (was harvestable: {__state}).");
-            if (__state) WorldActionSync.Instance?.ReportHarvest(__instance.GridObjectView?.GridObjectPersistence, "forage");
-        }
-
-        [HarmonyPrefix]
-        [HarmonyPatch(typeof(TreeHarvestShakeInteractable), nameof(TreeHarvestShakeInteractable.HarvestAndDestroyIfNeeded))]
-        private static void ShakeBefore(TreeHarvestShakeInteractable __instance, out bool __state)
-            => __state = __instance.IsHarvestable;
-
-        [HarmonyPostfix]
-        [HarmonyPatch(typeof(TreeHarvestShakeInteractable), nameof(TreeHarvestShakeInteractable.HarvestAndDestroyIfNeeded))]
-        private static void ShakeAfter(TreeHarvestShakeInteractable __instance, bool __state)
-        {
-            MoonlightTogetherPlugin.Log.LogInfo($"[ActionSync] Tree-shake HarvestAndDestroy ran (was harvestable: {__state}).");
-            if (__state) WorldActionSync.Instance?.ReportHarvest(__instance.GridObjectPersistence, "tree-shake");
-        }
-    }
-
-    /// <summary>
-    /// Dead-capture hunt net (temporary diagnostics): logs the game's own choke points so a
-    /// test round NAMES what the player's actions actually are — which interactable type an
-    /// interact resolves to, every crop-harvest call, and every grid-object destroy —
-    /// independent of whether our capture layer sees them.
-    /// </summary>
-    [HarmonyPatch]
-    internal static class CaptureHuntDiagnostics
-    {
-        [HarmonyPostfix]
-        [HarmonyPatch(typeof(PlantHarvestableView), nameof(PlantHarvestableView.HarvestAndDestroyIfNeeded))]
-        private static void CropHarvestRan(PlantHarvestableView __instance)
-            => MoonlightTogetherPlugin.Log.LogInfo(
-                $"[ActionSync] Crop HarvestAndDestroy ran on {__instance.GridObjectPersistence?.Guid}.");
-
-        [HarmonyPostfix]
-        [HarmonyPatch(typeof(GridObjectView), nameof(GridObjectView.DestroyAsGridObject), typeof(float), typeof(bool))]
-        private static void GridObjectDestroyRan(GridObjectView __instance)
-            => MoonlightTogetherPlugin.Log.LogInfo(
-                $"[ActionSync] DestroyAsGridObject ran on {__instance.GridObjectPersistence?.Guid} ({__instance.name}).");
-
-        [HarmonyPostfix]
-        [HarmonyPatch(typeof(InteractionDefaultState), "OnActivate")]
-        private static void InteractionResolved(InteractionDefaultState __instance)
-        {
-            try
-            {
-                var interactable = Traverse.Create(__instance).Property("data").GetValue<StateData>()?.Get<IInteractable>(1);
-                MoonlightTogetherPlugin.Log.LogInfo(
-                    $"[ActionSync] Player interacted with: {interactable?.GetType().Name ?? "(unknown)"}.");
-            }
-            catch (System.Exception) { /* diagnostics only */ }
-        }
-    }
-
-    /// <summary>
-    /// While replaying a peer action, produce must not spray at THIS player — the actor
-    /// already got theirs on their own machine. One patch covers every harvest type (the
-    /// per-type HarvestAmount=0 trick broke forage, whose IsHarvestable derives from it).
-    /// </summary>
-    [HarmonyPatch]
-    internal static class PickupSuppressorPatch
-    {
-        [HarmonyPrefix]
-        [HarmonyPatch(typeof(PickupView), nameof(PickupView.InstantiateMultipleTowardsPlayer))]
-        private static bool SkipWhileApplying() => !WorldActionSync.Applying;
-
-        // Loot tables too (stump wood, felled-tree drops, vegetation loot) — without these a
-        // replayed death spawned duplicate items on the peer's side.
-        [HarmonyPrefix]
-        [HarmonyPatch(typeof(LootTableAsset), nameof(LootTableAsset.SpawnAll),
-            typeof(Vector3), typeof(Vector3?), typeof(float))]
-        private static bool SkipLootWhileApplying() => !WorldActionSync.Applying;
-
-        [HarmonyPrefix]
-        [HarmonyPatch(typeof(LootTableAsset), nameof(LootTableAsset.SpawnAll),
-            typeof(LootTableAsset.GetPositionsDelegate), typeof(float))]
-        private static bool SkipLootDelegateWhileApplying() => !WorldActionSync.Applying;
-    }
-
-    /// <summary>
-    /// Hit/feedback mirroring: scythe hits on vegetation and grass (damage stages + VFX,
-    /// mirrored as ScytheHit so the peer replays the hit), and chop hits (mirrored as the
-    /// visual TreeShake so the peer sees the tree take the axe). Harvestable plants are
-    /// excluded — they mirror as Harvest.
-    /// </summary>
-    [HarmonyPatch]
-    internal static class HitCapturePatch
-    {
-        [HarmonyPostfix]
-        [HarmonyPatch(typeof(VegetationGridObjectView), nameof(VegetationGridObjectView.HandleScytheHit))]
-        private static void VegetationHit(VegetationGridObjectView __instance, int damage)
-        {
-            if (WorldActionSync.Applying) return;
-            WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.ScytheHit, __instance.GridObjectPersistence, damage);
-        }
-
-        [HarmonyPostfix]
-        [HarmonyPatch(typeof(GrassView), nameof(GrassView.HandleScytheHit))]
-        private static void GrassHit(GrassView __instance, int damage)
-        {
-            if (WorldActionSync.Applying) return;
-            WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.ScytheHit, __instance.GridObjectPersistence, damage);
-        }
-
-        // All three tree-component variants chop. The prefix records damage-before; the
-        // postfix sends the DELTA as ChopDamage — the peer mirrors the state and runs its own
-        // fell on the killing hit (fall animation / stump transition / young-tree poof).
-        [HarmonyPrefix]
-        [HarmonyPatch(typeof(ChopTreeGridComponent), nameof(ChopTreeGridComponent.Chop))]
-        private static void ChopBefore(ChopTreeGridComponent __instance, out int __state)
-            => __state = __instance.DamagePersistence?.Damage ?? -1;
-
-        [HarmonyPostfix]
-        [HarmonyPatch(typeof(ChopTreeGridComponent), nameof(ChopTreeGridComponent.Chop))]
-        private static void ChopHit(ChopTreeGridComponent __instance, int __state)
-            => ReportChop(__instance.GridObjectPersistence, __instance.DamagePersistence, __state);
-
-        [HarmonyPrefix]
-        [HarmonyPatch(typeof(ChopStumpGridComponent), nameof(ChopStumpGridComponent.Chop))]
-        private static void StumpChopBefore(ChopStumpGridComponent __instance, out int __state)
-            => __state = __instance.DamagePersistence?.Damage ?? -1;
-
-        [HarmonyPostfix]
-        [HarmonyPatch(typeof(ChopStumpGridComponent), nameof(ChopStumpGridComponent.Chop))]
-        private static void StumpChopHit(ChopStumpGridComponent __instance, int __state)
-            => ReportChop(__instance.GridObjectPersistence, __instance.DamagePersistence, __state);
-
-        [HarmonyPrefix]
-        [HarmonyPatch(typeof(DestructableTreeGridComponent), nameof(DestructableTreeGridComponent.Chop))]
-        private static void DestructableChopBefore(DestructableTreeGridComponent __instance, out int __state)
-            => __state = __instance.DamagePersistence?.Damage ?? -1;
-
-        [HarmonyPostfix]
-        [HarmonyPatch(typeof(DestructableTreeGridComponent), nameof(DestructableTreeGridComponent.Chop))]
-        private static void DestructableChopHit(DestructableTreeGridComponent __instance, int __state)
-            => ReportChop(__instance.GridObjectPersistence, __instance.DamagePersistence, __state);
-
-        private static void ReportChop(GridObjectPersistence obj, DamagePersistence dp, int before)
-        {
-            if (WorldActionSync.Applying || before < 0 || dp == null) return;
-            int delta = dp.Damage - before;
-            if (delta > 0) WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.ChopDamage, obj, delta);
-        }
-
-        [HarmonyPostfix]
-        [HarmonyPatch(typeof(Chest), nameof(Chest.Open))]
-        private static void ChestOpened(Chest __instance)
-        {
-            if (WorldActionSync.Applying) return;
-            WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.ChestState, __instance.GridObjectPersistence, 1);
-            ChestSync.Instance?.LocalChestOpened(__instance); // start diff-watching its contents
-        }
-
-        [HarmonyPostfix]
-        [HarmonyPatch(typeof(Chest), nameof(Chest.Close))]
-        private static void ChestClosed(Chest __instance)
-        {
-            if (WorldActionSync.Applying) return;
-            WorldActionSync.Instance?.SendVisual(Protocol.WorldVerb.ChestState, __instance.GridObjectPersistence, 0);
-            ChestSync.Instance?.LocalChestClosed(__instance);
         }
     }
 }

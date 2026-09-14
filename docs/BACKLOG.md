@@ -75,19 +75,19 @@ never `LookAtDirection`; direct rotation writes; damped Speed; idle CrossFade re
 - [ ] Ghost shovel grip: the shovel floats in front of the ghost instead of sitting in its
       hands (other tools grip fine) — needs a shovel-specific grip locator/pose look
       (2026-09-01 test round)
-- [ ] Ground-item (pickup) mirroring: spawned produce/drops are per-player by design (the
+- [x] Ground-item (pickup) mirroring — SHIPPED (PickupSync). Original note: per-player by design (the
       actor gets the items; the peer's copy suppresses them so nobody double-collects).
       Cosmetic-only pickup mirroring is possible later if the emptiness reads wrong.
-- [ ] Placement/farmland mirroring (Place verb): shovel-tilled farm tiles, path laying, and
+- [x] Placement/farmland mirroring (Place verb) — SHIPPED. Original note: shovel-tilled farm tiles, path laying, and
       placed objects don't sync — needs OnGridObjectAddedToGrid capture with a room-load
       false-positive guard and guid-preserving instantiation on apply. The other half of
       shovel sync (destroys already mirror via OnGridObjectDestroying).
 - [ ] Full end-of-day cinematic on the guest: calendar animation + daily reward screens
       mirrored during the sleep cover (0.1.23 ships fade-out/fade-in + loading widget only).
       Requires driving the Director daily-update graph against a frozen-day copy — high risk
-- [ ] Animal/NPC position mirroring (chickens, pets): guid-keyed low-rate position sync like
+- [x] Animal/NPC position mirroring — SHIPPED (CreatureSync). Original note: guid-keyed low-rate position sync like
       ghosts; ambient critters (butterflies) stay local forever
-- [ ] Interaction sync, more verbs: forage/tree-shake harvest, chests, pickups, chop,
+- [x] Interaction sync, more verbs — SHIPPED. Original note: forage/tree-shake harvest, chests, pickups, chop,
       placement — the generic grid-object EventBus layer covers most (PHASE4 doc)
 - [ ] Unloaded-room harvest apply (needs destroy-vs-regrow from the item asset)
 - [ ] Seamless join: capture the guest's look from their save FILE at the menu (deserialize
@@ -99,10 +99,27 @@ never `LookAtDirection`; direct rotation writes; damped Speed; idle CrossFade re
 - [ ] Steam Deck / Proton check for BepInEx + P2P
 - [ ] True form ghost bodies (BodyView swap on the puppet)
 
-- [ ] WATCH: GhostSession per-message pattern (enum + encode/decode + event + Send + else-if)
-      is at 10 types; the review threshold for extracting a dispatch registry is the 11th/12th.
-      The Heartbeat/WorldAction/HostSleep relay triplet is the duplication to fold first.
+- [ ] **DUE: extract a GhostSession dispatch registry.** The per-message pattern (enum +
+      encode/decode + event + Send + else-if) is now at **13 types** — past the 11th/12th
+      threshold this entry set. Every new interaction costs edits in three files with no
+      compiler-enforced consistency. Protocol.cs also repeats a "write count byte, loop
+      records" shape per array message with no WriteArray/ReadArray helper. Flagged by the
+      abstraction lens 2026-09-14 and judged not push-blocking for that change; do it before
+      the 14th type. The Heartbeat/WorldAction/HostSleep relay triplet folds first.
 
 ## Known issues
+
+- **An unloaded guest satchel can stay stale indefinitely.** The guest suppresses unchanged
+  inventory snapshots (`GuestBox.cs`), and the host discards a snapshot when the satchel sits in
+  an unloaded room — with nothing queued and no room-load retry. So "mirrored on next feed there"
+  is false: there is no next feed unless the guest changes inventory *again* after the host loads
+  that room, and disconnecting first leaves the persistent satchel stale. Fix by retaining the
+  latest snapshot for replay on room load, periodically resending unchanged state, or writing
+  the unloaded InventoryPersistence directly. (Codex, 2026-09-14.)
+- **Creature sync starves every entity past the first 24.** `CreatureSync.SendIfDue` enumerates
+  `EntityCharacter.Instances` from the start each tick and breaks at `MaxPerPacket` (24), with no
+  rotating cursor — so in a room with more than 24 entities the tail never syncs at all, despite
+  the design claiming every current-room EntityCharacter is streamed. Fix with a round-robin
+  cursor or batching, or establish and document a real game-side maximum. (Codex, 2026-09-14.)
 
 - Ghost head-look polish removed (no independent head tracking) — deliberate; see GOTCHAS

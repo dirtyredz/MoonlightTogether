@@ -170,7 +170,7 @@ namespace MoonlightTogether
             Destroy = 3,   // grid object destroyed (chop, shovel, scythe-clear — guid = the object)
             TreeShake = 4, // visual: the tree wobble + leaf particles (amount 1 = real shake w/ char anim, 0 = chop feedback)
             ScytheHit = 5, // one scythe hit on vegetation/grass (amount = damage) — stages + VFX replay
-            Place = 6,     // grid object placed/created (extra = item asset, amount = x, aux = y<<4|rot)
+            Place = 6,     // grid object placed/created (extra = item asset, amount = x, aux = y, aux2 = rotation)
             ChestState = 7,// chest lid visual (amount 1 = opened, 0 = closed)
             ChopDamage = 8,// axe damage on a tree/stump (amount = delta) — peer runs its own fell on death
             PickupTaken = 9, // a ground item was collected (guid = pickup persistence) — peer despawns quietly
@@ -385,9 +385,9 @@ namespace MoonlightTogether
         }
 
         public static byte[] EncodeWorldAction(WorldVerb verb, SerializedGuid roomGuid, SerializedGuid roomInstanceGuid,
-                                               SerializedGuid objectGuid, SerializedGuid extraGuid, int amount = 0, int aux = 0)
+                                               SerializedGuid objectGuid, SerializedGuid extraGuid, int amount = 0, int aux = 0, int aux2 = 0)
         {
-            using var ms = new MemoryStream(80);
+            using var ms = new MemoryStream(84);
             using var w = new BinaryWriter(ms);
             WriteHeader(w, MsgType.WorldAction);
             w.Write((byte)verb);
@@ -397,15 +397,16 @@ namespace MoonlightTogether
             WriteGuid(w, extraGuid);
             w.Write(amount);
             w.Write(aux);
+            w.Write(aux2);
             return ms.ToArray();
         }
 
         public static bool TryDecodeWorldAction(byte[] data, out WorldVerb verb, out SerializedGuid roomGuid,
                                                 out SerializedGuid roomInstanceGuid, out SerializedGuid objectGuid,
-                                                out SerializedGuid extraGuid, out int amount, out int aux)
+                                                out SerializedGuid extraGuid, out int amount, out int aux, out int aux2)
         {
-            verb = default; roomGuid = default; roomInstanceGuid = default; objectGuid = default; extraGuid = default; amount = 0; aux = 0;
-            if (Classify(data) != MsgType.WorldAction || data.Length < 4 + 1 + 64 + 8) return false;
+            verb = default; roomGuid = default; roomInstanceGuid = default; objectGuid = default; extraGuid = default; amount = 0; aux = 0; aux2 = 0;
+            if (Classify(data) != MsgType.WorldAction || data.Length < 4 + 1 + 64 + 12) return false;
             using var r = new BinaryReader(new MemoryStream(data, 4, data.Length - 4));
             verb = (WorldVerb)r.ReadByte();
             roomGuid = ReadGuid(r);
@@ -414,6 +415,7 @@ namespace MoonlightTogether
             extraGuid = ReadGuid(r);
             amount = r.ReadInt32();
             aux = r.ReadInt32();
+            aux2 = r.ReadInt32();
             return true;
         }
 

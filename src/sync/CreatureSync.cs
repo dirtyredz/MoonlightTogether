@@ -9,10 +9,14 @@ namespace MoonlightTogether
     /// positions of the CreatureViews in its current room (~4Hz, unreliable); a VISITOR
     /// matches them by persistence guid (identical on the byte-copied world), parks each
     /// matched creature in the game's own CreatureDirectorState (the sanctioned "a director
-    /// controls this creature" state — non-interruptible, wander cleared), and steers it:
-    /// pathfound SetDestination for small gaps, Teleport for big corrections. Ambient
-    /// critters (butterflies) have no stable identity and stay local; NPCs track roughly via
-    /// the synced clock already.
+    /// controls this creature" state — non-interruptible, wander cleared), and steers it by
+    /// driving Mover.Move every frame toward the mirrored position, falling back to
+    /// Mover.Teleport past TeleportDistance. NPCs are streamed too — IdentityOf covers every
+    /// EntityCharacter, not just creatures. Ambient critters (butterflies) have no stable
+    /// identity and stay local.
+    /// KNOWN GAP: SendIfDue enumerates EntityCharacter.Instances from the start every tick and
+    /// breaks at MaxPerPacket (24), so in a room with more than 24 entities the tail never
+    /// syncs at all. Needs a rotating cursor or batching — see docs/BACKLOG.md.
     /// </summary>
     internal sealed class CreatureSync : MonoBehaviour
     {

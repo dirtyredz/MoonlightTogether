@@ -48,7 +48,8 @@ nesting, not responsibility folders).
 | `src/visit/SleepShow.cs` | Guest-side sleep presentation: day-change screens (forged-node entry) or fade cover, swap timing |
 | `src/session/SessionSubscription.cs` | The session-rebind idiom, named once (resubscribe when GhostSession.Active changes) |
 | `src/sync/DayRolloverGuard.cs` | Harmony blocks while visiting: day advance + the coffin interaction (host owns the calendar) |
-| `src/sync/WorldActionSync.cs` | Phase 4: world-action mirroring (harvest/water/destroy/place/hits/chest) — capture, apply, loop guard |
+| `src/sync/WorldActionSync.cs` | Phase 4: world-action mirroring (harvest/water/destroy/place/hits/chest) — EventBus capture, apply, loop guard |
+| `src/sync/WorldActionCapturePatches.cs` | The Harmony side of world-action capture: water threshold edge, forage/shake harvests, scythe/chop hits, chest lid; replay-time produce/loot suppressor |
 | `src/sync/CreatureSync.cs` | Phase 4: creature + NPC position mirroring (owner streams, visitor parks + steers by identity) |
 | `src/sync/PickupSync.cs` | Ground-item mirroring: collection despawns the twin, owner spawns replicate, visitor produce rolls suppressed |
 | `src/sync/ChestSync.cs` | Chest-content mirroring by slot diff while a chest is open (clicks, drags, swaps uniformly) |
@@ -70,7 +71,8 @@ nesting, not responsibility folders).
 | `src/spikes/StateMirrorSpike.cs` | Spike 0d ✅ (delayed twin, kept as smoke test) |
 | `src/MoonlightTogether.csproj` | Build + auto-deploy; `Directory.Build.props`/`pack.ps1` are workspace-synced |
 
-Structural debt: none flagged. The GhostSession split deferred at the 2026-08-31 review was
+Structural debt: the GhostSession/Protocol per-message pattern is at 13 message types and is
+now DUE for a dispatch registry — see docs/BACKLOG.md. The GhostSession split deferred at the 2026-08-31 review was
 completed the same day (GhostPuppet + WorldTransfer extracted, FindGrabLocator moved into
 GhostHeldItem). 2026-09-01: src/ reorganized into the responsibility folders declared under
 ## Layout (was 31 flat files).
