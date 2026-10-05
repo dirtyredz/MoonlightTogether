@@ -137,6 +137,21 @@ research pass; grows with the project.
   `persistence.BodyView`. Sync the BodyView GUID; never reuse `FormToolView` (hardwired to
   the `PlayerView` singleton).
 
+## Known issues (moved from the old BACKLOG)
+
+- **An unloaded guest satchel can stay stale indefinitely.** The guest suppresses unchanged
+  inventory snapshots (`GuestBox.cs`), and the host discards a snapshot when the satchel sits in
+  an unloaded room — with nothing queued and no room-load retry. So "mirrored on next feed there"
+  is false: there is no next feed unless the guest changes inventory *again* after the host loads
+  that room, and disconnecting first leaves the persistent satchel stale. Fix by retaining the
+  latest snapshot for replay on room load, periodically resending unchanged state, or writing
+  the unloaded InventoryPersistence directly. (Codex, 2026-09-14.)
+- **Creature sync starves every entity past the first 24.** `CreatureSync.SendIfDue` enumerates
+  `EntityCharacter.Instances` from the start each tick and breaks at `MaxPerPacket` (24), with no
+  rotating cursor — so in a room with more than 24 entities the tail never syncs at all, despite
+  the design claiming every current-room EntityCharacter is streamed. Fix with a round-robin
+  cursor or batching, or establish and document a real game-side maximum. (Codex, 2026-09-14.)
+
 ## Workspace-wide / environment
 
 - **Two-instance testing is restricted.** Steam blocks launching a second instance of the same
