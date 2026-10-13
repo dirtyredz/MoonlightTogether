@@ -32,14 +32,14 @@ namespace MoonlightTogether
         }
 
         [HarmonyPrefix]
-        [HarmonyPatch(typeof(FileSystemPersistenceService), nameof(FileSystemPersistenceService.LoadGamePersistenceAsync))]
-        private static bool ServeFromMemory(SerializedGuid guid, ref UniTask<GamePersistence> __result)
+        [HarmonyPatch(typeof(FileSystemPersistenceService), nameof(FileSystemPersistenceService.TryLoadGamePersistenceAsync))]
+        private static bool ServeFromMemory(SerializedGuid guid, ref UniTask<GamePersistenceLoadResult> __result)
         {
             if (Pending != null && Pending.Guid == guid)
             {
                 MoonlightTogetherPlugin.Log.LogInfo("[Visit] Serving the borrowed world from memory (no save file involved).");
                 Loaded = Pending;
-                __result = UniTask.FromResult(Pending);
+                __result = UniTask.FromResult(new GamePersistenceLoadResult(Pending, LoadGameResult.None));
                 return false;
             }
             return true;

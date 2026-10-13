@@ -167,3 +167,5 @@ research pass; grows with the project.
   Don't `dotnet tool update -g ilspycmd`.
 - **Decompiled game code never enters the repo** (`.gitignore` blocks `decompiled/`); the
   browsable decompile lives at `~\decompiled\MoonlightPeaks`.
+
+- **1.3.9 compatibility (2026-10-12):** Load API is now `TryLoadGamePersistenceAsync` returning `GamePersistenceLoadResult` (borrowed world served with `LoadGameResult.None`; home load rejects null/Unrecoverable). `SaveAsync`/`SaveGamePersistenceAsync` return `UniTask<bool>` (VisitGuard sets false when suppressing). `OnShow` popup patch now targets `BaseGenericPopupScreen<GenericPopupScreen>`. `Teleport` arg is `forceToMainArea`. Open: new persistent loot pity counters are not synchronised to guests. Always delete `src/bin` and `src/obj` before rebuilding after a game update - a plain build reuses stale IL. Runtime-unverified until play-tested.

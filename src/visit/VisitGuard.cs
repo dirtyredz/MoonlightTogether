@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
 using HarmonyLib;
 using UnityEngine;
 
@@ -32,10 +33,11 @@ namespace MoonlightTogether
 
         [HarmonyPrefix]
         [HarmonyPatch(typeof(GamePersistence), nameof(GamePersistence.SaveAsync))]
-        private static bool BlockSavesWhileVisiting()
+        private static bool BlockSavesWhileVisiting(ref UniTask<bool> __result)
         {
             if (!IsVisiting) return true;
             MoonlightTogetherPlugin.Log.LogInfo("[Visit] Save suppressed - visiting a borrowed world.");
+            __result = UniTask.FromResult(false);
             return false;
         }
 

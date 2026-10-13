@@ -29,7 +29,7 @@ namespace MoonlightTogether
             => MoonlightTogetherPlugin.Log.LogInfo($"[Visit] Quit confirm popup requested ('{title}').");
 
         [HarmonyPostfix]
-        [HarmonyPatch(typeof(GenericPopupScreen), "OnShow")]
+        [HarmonyPatch(typeof(BaseGenericPopupScreen<GenericPopupScreen>), "OnShow")]
         private static void TracePopupShown()
             => MoonlightTogetherPlugin.Log.LogInfo("[Visit] GenericPopupScreen shown.");
     }

@@ -195,8 +195,9 @@ namespace MoonlightTogether
                 return;
             }
 
-            GamePersistence own = PersistenceService.Instance.LoadGamePersistenceAsync(newest.Guid).GetAwaiter().GetResult();
-            if (own == null)
+            var loadResult = PersistenceService.Instance.TryLoadGamePersistenceAsync(newest.Guid).GetAwaiter().GetResult();
+            GamePersistence own = loadResult.Persistence;
+            if (own == null || loadResult.GameResult == LoadGameResult.Unrecoverable)
             {
                 MoonlightTogetherPlugin.Log.LogWarning("[Visit] Seamless join: could not read your save - load it manually instead.");
                 return;

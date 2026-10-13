@@ -126,7 +126,7 @@ namespace MoonlightTogether
                 float distance = Vector3.Distance(view.Character.transform.position, snap.Pos);
                 if (distance > TeleportDistance)
                 {
-                    view.Mover.Teleport(snap.Pos, forceToWalkablePosition: true, roundPositionToNodeCenter: false);
+                    view.Mover.Teleport(snap.Pos, forceToMainArea: true, roundPositionToNodeCenter: false);
                 }
             }
         }
